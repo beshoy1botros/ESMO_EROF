@@ -7,7 +7,9 @@ interface AudioPlayerProps {
 function formatTime(value: number) {
   if (!Number.isFinite(value)) return "0:00";
   const minutes = Math.floor(value / 60);
-  const seconds = Math.floor(value % 60).toString().padStart(2, "0");
+  const seconds = Math.floor(value % 60)
+    .toString()
+    .padStart(2, "0");
   return `${minutes}:${seconds}`;
 }
 
@@ -36,7 +38,9 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
   if (!src) {
     return (
       <section className="hymn-audio-player" aria-label="مشغل التسجيل الصوتي">
-        <p className="hymn-audio-player__unavailable">التسجيل الصوتي غير متاح حاليًا</p>
+        <p className="hymn-audio-player__unavailable">
+          التسجيل الصوتي غير متاح حاليًا
+        </p>
       </section>
     );
   }
@@ -48,7 +52,9 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
         preload="metadata"
         src={src}
         onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onTimeUpdate={(event) =>
+          setCurrentTime(event.currentTarget.currentTime)
+        }
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => {
