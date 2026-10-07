@@ -8,6 +8,7 @@ import {
 } from "react-icons/fa";
 import { useState, useEffect, useRef } from "react";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackHandler } from "../hooks/useBackHandler";
 
 declare module "react" {
   interface HTMLAttributes<T> {
@@ -104,6 +105,9 @@ export default function Header() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
+
+  // ====== زر الرجوع في الهاتف: يُغلق القائمة الجانبية أولاً ======
+  useBackHandler(isMenuOpen, () => setIsMenuOpen(false));
 
   const isActive = (to: string) =>
     to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);

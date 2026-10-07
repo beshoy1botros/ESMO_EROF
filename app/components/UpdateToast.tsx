@@ -31,6 +31,7 @@ export function UpdateToast({
       }, duration);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [visible, duration, onDismiss]);
 
   return (
@@ -90,6 +91,7 @@ export function useUpdateToast(duration = 2000) {
       const timer = setTimeout(dismiss, duration);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [visible, duration]);
 
   return { visible, show, dismiss };

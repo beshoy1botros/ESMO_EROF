@@ -56,6 +56,413 @@
   margin-bottom: var(--spacing-md);
 }
 
+.hymn-audio-player {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 110;
+  padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+  background: #1b2638;
+  border-radius: 1.5rem 1.5rem 0 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 -12px 30px rgba(2, 6, 23, 0.35);
+  overflow: hidden;
+  direction: rtl;
+}
+.hymn-audio-player audio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.hymn-audio-player__controls {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1rem;
+  max-width: 48rem;
+  margin: 0 auto;
+  direction: rtl;
+}
+.hymn-audio-player__play {
+  display: grid;
+  place-items: center;
+  flex: 0 0 5.8rem;
+  width: 5.8rem;
+  height: 5.8rem;
+  border: 0;
+  border-radius: 50%;
+  background: #9bbde9;
+  color: #10203a;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(4, 12, 28, 0.3);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.hymn-audio-player__play-icon {
+  display: block;
+  width: 0;
+  height: 0;
+  margin-left: 0.35rem;
+  border-top: 0.9rem solid transparent;
+  border-bottom: 0.9rem solid transparent;
+  border-left: 1.3rem solid #10203a;
+}
+.hymn-audio-player__play-icon.is-pause {
+  width: 1.35rem;
+  height: 2.15rem;
+  margin-left: 0;
+  border: 0;
+  background: linear-gradient(
+    to right,
+    #10203a 0 0.42rem,
+    transparent 0.42rem 0.9rem,
+    #10203a 0.9rem 1.32rem
+  );
+}
+.hymn-audio-player__play:hover {
+  background: #b4d0f1;
+  transform: scale(1.04);
+}
+.hymn-audio-player__play:active {
+  transform: scale(0.96);
+}
+.hymn-audio-player__timeline {
+  flex: 1;
+  min-width: 0;
+}
+.hymn-audio-player__timeline input {
+  display: block;
+  width: 100%;
+  height: 1.25rem;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.hymn-audio-player__timeline input::-webkit-slider-runnable-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #31445f;
+}
+.hymn-audio-player__timeline input::-webkit-slider-thumb {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-top: -0.58rem;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: #9bbde9;
+  box-shadow: 0 2px 8px rgba(4, 12, 28, 0.35);
+}
+.hymn-audio-player__timeline input::-moz-range-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #31445f;
+}
+.hymn-audio-player__timeline input::-moz-range-thumb {
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 0;
+  border-radius: 50%;
+  background: #9bbde9;
+  box-shadow: 0 2px 8px rgba(4, 12, 28, 0.35);
+}
+.hymn-audio-player__times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.65rem;
+  color: #e2d9c9;
+  font-size: 1rem;
+  font-weight: 700;
+  direction: ltr;
+}
+.hymn-audio-player__unavailable {
+  margin: 0;
+  color: #cbd5e1;
+  text-align: center;
+}
+
+.hymn-scroll-area {
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom)) !important;
+}
+
+.language-switcher {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 0.75rem auto 1rem;
+}
+.language-switcher__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 6.5rem;
+  justify-content: center;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1;
+  font-weight: 700;
+}
+.language-switcher__button.is-active {
+  border-color: #9bbde9;
+  background: rgba(112, 151, 203, 0.18);
+  color: #dbeafe;
+}
+.language-switcher__button.is-required {
+  cursor: not-allowed;
+  box-shadow: 0 0 0 2px rgba(155, 189, 233, 0.18);
+}
+
+.hymn-modal-heading {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  direction: rtl;
+}
+.hymn-modal-heading__stage {
+  margin: 0;
+  color: #d8ba78;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+.hymn-modal-heading h2 {
+  margin: 0.2rem 0 0;
+  color: #f5f0e8;
+  font-size: clamp(1.1rem, 3vw, 1.65rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+.hymn-header-language-switcher {
+  gap: 0.35rem;
+  margin: 0.55rem auto 0;
+  justify-content: center;
+}
+.hymn-language-underbar {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.25rem 1rem 0.45rem;
+  background: #030712;
+  border-bottom: 0;
+  direction: ltr;
+  max-height: 64px;
+  opacity: 1;
+  overflow: hidden;
+  transition: max-height 0.3s ease, opacity 0.3s ease, padding 0.3s ease, background-color 0.3s ease;
+}
+.hymn-language-underbar--hidden {
+  max-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  pointer-events: none;
+}
+.hymn-language-underbar .language-switcher {
+  margin: 0;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  margin-left: 0;
+}
+.hymn-language-underbar .language-switcher__button {
+  min-width: 0;
+  gap: 0.25rem;
+  padding: 0.28rem 0.5rem;
+  font-size: 0.68rem;
+}
+.hymn-language-underbar .language-check {
+  display: inline-flex !important;
+  place-items: center;
+  flex: 0 0 1rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.2rem;
+  border: 2px solid currentColor;
+  background: transparent;
+  color: currentColor;
+  font-family: Arial, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 1;
+  visibility: visible;
+  position: relative;
+}
+.hymn-language-underbar .language-switcher__button--arabic.is-active {
+  border-color: #f4f1ea;
+  background: rgba(244, 241, 234, 0.12);
+  color: #f4f1ea;
+}
+.hymn-language-underbar .language-switcher__button--coptic-arabic.is-active {
+  border-color: #d8cbe2;
+  background: rgba(216, 203, 226, 0.14);
+  color: #d8cbe2;
+}
+.hymn-language-underbar .language-switcher__button--coptic.is-active {
+  border-color: #d99a24;
+  background: rgba(217, 154, 36, 0.14);
+  color: #d99a24;
+}
+.hymn-language-underbar .language-switcher__button.is-active .language-check {
+  background: #f4f1ea !important;
+  color: #172235;
+}
+.hymn-language-underbar .language-switcher__button.is-active .language-check::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #172235 !important;
+  font-family: Arial, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 900;
+  z-index: 1;
+}
+.hymn-language-underbar .language-switcher__button--coptic-arabic.is-active .language-check {
+  background: #d8cbe2 !important;
+}
+.hymn-language-underbar .language-switcher__button--coptic.is-active .language-check {
+  background: #d99a24 !important;
+}
+.hymn-language-underbar .language-switcher__button.is-off {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.45);
+  color: #64748b;
+  opacity: 0.55;
+}
+.hymn-header-language-switcher .language-switcher__button {
+  min-width: 0;
+  gap: 0.3rem;
+  padding: 0.32rem 0.55rem;
+  font-size: 0.72rem;
+}
+.hymn-header-language-switcher .language-switcher__button span {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.2rem;
+  background: currentColor;
+  color: #172235;
+  font-size: 0.7rem;
+}
+
+.font-size-control {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  direction: ltr;
+  padding: 0.75rem 0.25rem;
+}
+.font-size-control input {
+  flex: 1;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  height: 1rem;
+  margin: 0;
+}
+.font-size-control input::-webkit-slider-runnable-track {
+  height: 3px;
+  background-image:
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px);
+  background-size: 3px 3px;
+  background-repeat: no-repeat;
+  background-position:
+    0% center,
+    11.11% center,
+    22.22% center,
+    33.33% center,
+    44.44% center,
+    55.56% center,
+    66.67% center,
+    77.78% center,
+    88.89% center,
+    100% center;
+}
+.font-size-control input::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+}
+.font-size-control input::-moz-range-track {
+  height: 3px;
+  background-image:
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px),
+    radial-gradient(circle, #ffffff 1.5px, transparent 1.5px);
+  background-size: 3px 3px;
+  background-repeat: no-repeat;
+  background-position:
+    0% center,
+    11.11% center,
+    22.22% center,
+    33.33% center,
+    44.44% center,
+    55.56% center,
+    66.67% center,
+    77.78% center,
+    88.89% center,
+    100% center;
+}
+.font-size-control input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+}
+.font-size-control__large,
+.font-size-control__small {
+  color: #dbeafe;
+  font-weight: 800;
+}
+.font-size-control__large { font-size: 1.5rem; }
+.font-size-control__small { font-size: 1rem; color: #94a3b8; }
+
+@media (max-width: 480px) {
+  .hymn-audio-player__controls { gap: 0.7rem; }
+  .hymn-audio-player__play {
+    flex-basis: 5rem;
+    width: 5rem;
+    height: 5rem;
+  }
+  .hymn-modal-heading__stage { font-size: 0.78rem; }
+  .hymn-modal-heading h2 { font-size: 1rem; }
+}
+
 /* ============================================
    Fullscreen Modal Styles
    ============================================ */
@@ -307,4 +714,109 @@
 }
 .lyrics-row-no-numbering .lyrics-col-arabic {
   color: #ffffff !important;
+}
+
+/* ─── قائمة الألحان المرقمة ───────────────────────────────────────── */
+.hymn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.hymn-list-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 1.125rem 1.25rem;
+  text-align: right;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  border-radius: 1rem;
+  color: #f8fafc;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.15s ease;
+}
+.hymn-list-item:hover {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+.hymn-list-item:active {
+  transform: scale(0.99);
+}
+.hymn-list-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.6);
+}
+.hymn-list-item__number {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  border-radius: 9999px;
+  background: rgba(2, 6, 23, 0.9);
+  border: 1px solid rgba(217, 154, 36, 0.55);
+  color: #d99a24;
+  font-weight: 800;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+.hymn-list-item__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.hymn-list-item__title {
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.4;
+  color: #f8fafc;
+  word-break: break-word;
+}
+.hymn-list-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.hymn-list-item__lang {
+  color: #60a5fa;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.hymn-list-item__audio {
+  width: 1rem;
+  height: 1rem;
+  color: #94a3b8;
+}
+.hymn-list-item__arrow {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: #64748b;
+}
+.hymn-list-item__arrow svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+@media (min-width: 640px) {
+  .hymn-list {
+    gap: 1rem;
+  }
+  .hymn-list-item {
+    padding: 1.25rem 1.5rem;
+    gap: 1rem;
+  }
+  .hymn-list-item__number {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.15rem;
+  }
+  .hymn-list-item__title {
+    font-size: 1.15rem;
+  }
 }

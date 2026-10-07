@@ -1,6 +1,6 @@
 /**
  * Offline Manager Component
- * واجهة تحكم المستخدم للتخزين والعمل بدون نت
+ * واجهة تحكم المستخدم للعمل بدون نت
  */
 
 import { useState, useEffect } from "react";
@@ -9,78 +9,10 @@ interface OfflineManagerProps {
   className?: string;
 }
 
-interface IOSNavigator extends Navigator {
-  standalone?: boolean;
-}
-
-const APP_INSTALLED_KEY = "esmo-erof-app-installed";
-
-function isStandaloneDisplayMode() {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as IOSNavigator).standalone === true
-  );
-}
-
-function getKnownInstalled() {
-  try {
-    return localStorage.getItem(APP_INSTALLED_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function setKnownInstalled() {
-  try {
-    localStorage.setItem(APP_INSTALLED_KEY, "true");
-  } catch {
-    // Storage may be blocked; standalone detection still covers installed launches.
-  }
-}
-
 export function OfflineManager({ className = "" }: OfflineManagerProps) {
   // ✅ إصلاح SSR: ابدأ بـ true كقيمة آمنة للسيرفر
   const [isOnline, setIsOnline] = useState(true);
   const [showNotification, setShowNotification] = useState(false);
-  const [isPersistent, setIsPersistent] = useState(true);
-  const [isAppInstalled, setIsAppInstalled] = useState(false);
-
-  // ✅ لا تعرض تحذير التخزين لمن ثبت التطبيق بالفعل
-  useEffect(() => {
-    const installed = isStandaloneDisplayMode() || getKnownInstalled();
-    if (installed) {
-      if (isStandaloneDisplayMode()) setKnownInstalled();
-      setIsAppInstalled(true);
-    }
-
-    const handleAppInstalled = () => {
-      setKnownInstalled();
-      setIsAppInstalled(true);
-    };
-
-    window.addEventListener("appinstalled", handleAppInstalled);
-    window.addEventListener("esmo-appinstalled", handleAppInstalled);
-
-    return () => {
-      window.removeEventListener("appinstalled", handleAppInstalled);
-      window.removeEventListener("esmo-appinstalled", handleAppInstalled);
-    };
-  }, []);
-
-  // ✅ التحقق من التخزين الدائم (Persistence)
-  useEffect(() => {
-    async function checkPersist() {
-      if (typeof navigator !== "undefined" && navigator.storage?.persisted) {
-        try {
-          const persisted = await navigator.storage.persisted();
-          setIsPersistent(persisted);
-        } catch (err) {
-          console.warn("[Storage] فشل فحص التخزين الدائم:", err);
-        }
-      }
-    }
-    checkPersist();
-  }, []);
 
   // ✅ تحديث حالة الاتصال الفعلية بعد الـ hydration على العميل فقط
   useEffect(() => {
@@ -140,16 +72,6 @@ export function OfflineManager({ className = "" }: OfflineManagerProps) {
             )}
           </div>
         )}
-
-        {/* Persistence Warning */}
-        {!isPersistent && !isAppInstalled && (
-          <div className="persistence-warning">
-            <span>
-              ⚠️ التخزين غير دائم — أضف التطبيق للشاشة الرئيسية لضمان بقاء
-              الملفات
-            </span>
-          </div>
-        )}
       </div>
 
       <style>{`
@@ -169,7 +91,7 @@ export function OfflineManager({ className = "" }: OfflineManagerProps) {
           pointer-events: none;
         }
 
-        .status-banner, .persistence-warning {
+        .status-banner {
           pointer-events: auto;
           width: 100%;
           max-width: 500px;
@@ -193,16 +115,6 @@ export function OfflineManager({ className = "" }: OfflineManagerProps) {
           background: linear-gradient(135deg, #2ecc71, #27ae60);
           color: white;
           border: 1px solid rgba(255,255,255,0.2);
-        }
-
-        .persistence-warning {
-          background: #fff3cd;
-          color: #856404;
-          border: 1px solid #ffeeba;
-          font-size: 13px;
-          font-weight: 600;
-          text-align: center;
-          justify-content: center;
         }
 
         .status-content {

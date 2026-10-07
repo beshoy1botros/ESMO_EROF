@@ -6,10 +6,21 @@ import {
   Scripts,
   ScrollRestoration,
   Link,
+  useBlocker,
+  useLocation,
 } from "react-router";
 
+import type { BlockerFunction } from "react-router";
 import type { Route } from "./+types/root";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  getOverlayStackSize,
+  isBackPress,
+  isRootBackInterceptActive,
+  popOverlayHandler,
+  pushRootBackIntercept,
+  syncHistoryTracker,
+} from "./utils/backButton";
 import { AppInstaller } from "./components/AppInstaller";
 import { OfflineManager } from "./components/OfflineManager";
 import { UpdateToast, useUpdateToast } from "./components/UpdateToast";
@@ -21,32 +32,6 @@ import {
 import "./app.css";
 import "./styles/mobile-improvements.css";
 import "./styles/mobile-advanced.css";
-
-interface WebKitFullscreenElement extends HTMLElement {
-  webkitRequestFullscreen?: () => Promise<void> | void;
-}
-
-const OPEN_REFRESH_LIMIT = 3;
-const OPEN_REFRESH_KEY = "esmo-erof-open-refresh-count";
-
-function shouldReloadOnOpen() {
-  if (typeof window === "undefined") return false;
-
-  try {
-    const current = Number(sessionStorage.getItem(OPEN_REFRESH_KEY) ?? "0");
-    if (current < OPEN_REFRESH_LIMIT) {
-      sessionStorage.setItem(OPEN_REFRESH_KEY, String(current + 1));
-      window.setTimeout(() => window.location.reload(), 150);
-      return true;
-    }
-
-    sessionStorage.removeItem(OPEN_REFRESH_KEY);
-  } catch {
-    // If storage is blocked, keep the app usable and skip the forced refresh loop.
-  }
-
-  return false;
-}
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -279,13 +264,63 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const [landscapeEnabled, setLandscapeEnabled] = useState(false);
+  const location = useLocation();
+  const [showExitDialog, setShowExitDialog] = useState(false);
   const { visible: updateToastVisible, show: showUpdateToast } =
     useUpdateToast(2000);
 
+  // ====== مزامنة متتبع السجل + إدخال الخروج المميز في الصفحة الرئيسية ======
+  // في أول إدخال بالسجل لا يُطلق المتصفح حدث JS عند ضغط الرجوع،
+  // لذلك نُضيف إدخالاً مميزاً بنفس الـ URL ليصبح للضغطة حدث POP قابلاً للاعتراض
   useEffect(() => {
-    if (shouldReloadOnOpen()) return;
+    syncHistoryTracker();
+    if (location.pathname === "/" && !isRootBackInterceptActive()) {
+      pushRootBackIntercept();
+    }
+  }, [location]);
 
+  // ====== حظر ضغطة الرجوع: عنصر مفتوح أولاً، أو تأكيد الخروج في Home ======
+  const shouldBlockBack: BlockerFunction = useCallback(
+    ({ historyAction }) =>
+      historyAction === "POP" &&
+      (getOverlayStackSize() > 0 ||
+        (isRootBackInterceptActive() && isBackPress())),
+    [],
+  );
+
+  const blocker = useBlocker(shouldBlockBack);
+
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+
+    const closeTopOverlay = popOverlayHandler();
+    if (closeTopOverlay) {
+      closeTopOverlay();
+      blocker.reset();
+      return;
+    }
+
+    setShowExitDialog(true);
+  }, [blocker]);
+
+  const handleExitDialogCancel = useCallback(() => {
+    setShowExitDialog(false);
+    if (blocker.state === "blocked") {
+      blocker.reset();
+    }
+  }, [blocker]);
+
+  // منصة الويب/PWA لا توفر واجهة برمجية رسمية لإغلاق التطبيق المثبت،
+  // لذلك يقتصر "خروج" على إغلاق نافذة التأكيد — ويُغلق التطبيق فعلياً
+  // عبر زر الرجوع/قائمة التطبيقات الأخيرة في النظام
+  const handleExitDialogConfirm = useCallback(() => {
+    setShowExitDialog(false);
+    if (blocker.state === "blocked") {
+      blocker.reset();
+    }
+  }, [blocker]);
+
+  useEffect(() => {
     async function initializePwaRuntime() {
       try {
         if (
@@ -329,51 +364,6 @@ export default function App() {
     return unsubscribe;
   }, [showUpdateToast]);
 
-  useEffect(() => {
-    if (landscapeEnabled) {
-      document.body.classList.add("landscape-enabled");
-    } else {
-      document.body.classList.remove("landscape-enabled");
-    }
-    return () => {
-      document.body.classList.remove("landscape-enabled");
-    };
-  }, [landscapeEnabled]);
-
-  async function enableLandscape() {
-    try {
-      const docEl = document.documentElement as WebKitFullscreenElement;
-      if (docEl.requestFullscreen) {
-        await docEl.requestFullscreen();
-      } else if (docEl.webkitRequestFullscreen) {
-        await docEl.webkitRequestFullscreen();
-      }
-      if (screen.orientation?.lock) {
-        await screen.orientation.lock("landscape");
-      }
-      setLandscapeEnabled(true);
-    } catch {
-      setLandscapeEnabled(true);
-    }
-  }
-
-  async function disableLandscape() {
-    try {
-      if (screen.orientation?.unlock) {
-        screen.orientation.unlock();
-      }
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      }
-    } catch {}
-    setLandscapeEnabled(false);
-  }
-
-  const toggleLandscape = () => {
-    if (landscapeEnabled) disableLandscape();
-    else enableLandscape();
-  };
-
   return (
     <div dir="rtl">
       <Outlet />
@@ -387,15 +377,52 @@ export default function App() {
       {/* ✅ عرض إشعار التحديث التلقائي */}
       <UpdateToast visible={updateToastVisible} />
 
-      <button
-        id="landscape-toggle-button"
-        onClick={toggleLandscape}
-        className="hidden"
-        aria-hidden="true"
-        tabIndex={-1}
-      >
-        {landscapeEnabled ? "إيقاف الوضع الأفقي" : "الوضع الأفقي"}
-      </button>
+      {/* نافذة تأكيد الخروج عند ضغط زر الرجوع في الصفحة الرئيسية */}
+      {showExitDialog && (
+        <div
+          className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="esmo-exit-dialog-title"
+          aria-describedby="esmo-exit-dialog-desc"
+          onClick={handleExitDialogCancel}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-white/10 bg-gray-900 p-6 text-center shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id="esmo-exit-dialog-title"
+              className="mb-2 text-xl font-bold text-white"
+            >
+              الخروج من التطبيق
+            </h2>
+            <p
+              id="esmo-exit-dialog-desc"
+              className="mb-6 text-sm text-gray-300"
+            >
+              هل أنت متأكد أنك تريد الخروج من التطبيق؟
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={handleExitDialogCancel}
+                className="flex-1 rounded-xl border border-white/10 bg-gray-800 px-4 py-2.5 font-bold text-white transition-colors hover:bg-gray-700"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={handleExitDialogConfirm}
+                className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 font-bold text-white transition-colors hover:bg-red-500"
+              >
+                خروج
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

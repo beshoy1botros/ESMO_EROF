@@ -6,7 +6,6 @@ import {
   FaLayerGroup,
   FaFont,
   FaHeadphones,
-  FaRedo,
   FaPlay,
   FaHandPaper,
   FaQuestionCircle,
@@ -129,22 +128,7 @@ const helpSections = [
     ],
   },
   {
-    title: "٧. تدوير الشاشة",
-    icon: FaRedo,
-    items: [
-      {
-        label: "التدوير الأفقي",
-        description:
-          "اضغط على زر 'تدوير الشاشة' في لوحة الإعدادات لتدوير الشاشة ووضعها أفقياً",
-      },
-      {
-        label: "الوضع العمودي",
-        description: "اضغط مرة أخرى للعودة للوضع العمودي",
-      },
-    ],
-  },
-  {
-    title: "٨. تشغيل الفيديو",
+    title: "٧. تشغيل التسجيل",
     icon: FaPlay,
     items: [
       {

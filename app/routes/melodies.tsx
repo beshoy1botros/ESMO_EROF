@@ -4,6 +4,7 @@ import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import LazyVideo from "../components/LazyVideo";
+import AudioPlayer from "../components/AudioPlayer";
 import {
   getLevelsForStage,
   mapArabicToEnglishLevel,
@@ -17,6 +18,24 @@ import type { Video, LevelVideos } from "../data/melodiesData";
 import "../styles/melodies.css";
 import "../styles/mobile-improvements.css";
 import { prewarmVideos } from "../utils/swClient";
+import {
+  clearSessionState,
+  loadSessionState,
+  saveSessionState,
+} from "../utils/sessionState";
+import { useBackHandler } from "../hooks/useBackHandler";
+
+// ====== مفتاح استعادة اللحن المفتوح بعد التحديث ======
+const STORAGE_KEYS = {
+  hymn: "esmo-melodies-hymn",
+  lyricsScroll: "esmo-melodies-lyrics-scroll",
+};
+
+type SavedHymnContext = {
+  stage: StageKey;
+  level: string;
+  id: string;
+};
 
 // --- مصفوفة البيانات (الألحان) - محدثة حسب المنهج 2026 ---
 
@@ -64,6 +83,8 @@ function getHazzatImages(video: Video): string[] {
     video.hazzatImage١٠,
   ].filter((src): src is string => Boolean(src));
 }
+
+const PLACEHOLDER_AUDIO_URL = "https://cdn.example.com/melodies/placeholder.mp3";
 
 // --- 4. أيقونة الترس (Gear Icon SVG Component) - تصميم احترافي ---
 
@@ -121,6 +142,7 @@ export default function MelodiesPage() {
   const [videoTime, setVideoTime] = useState<Record<string, number>>({});
 
   const [showControlsPanel, setShowControlsPanel] = useState(false);
+  const [showLanguageBar, setShowLanguageBar] = useState(true);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
 
@@ -133,6 +155,48 @@ export default function MelodiesPage() {
   // ====== Ref للإغلاق الذكي عند النقر خارج القائمة ======
   const controlsPanelRef = useRef<HTMLDivElement>(null);
   const lastPrewarmedUrls = useRef<Set<string>>(new Set());
+
+  // ====== Refs لاستعادة اللحن المفتوح بعد التحديث ======
+  const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
+  const lyricsScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRestoreRef = useRef<{
+    context: SavedHymnContext;
+    lyricsScroll: number | null;
+  } | null>(null);
+
+  // ====== قراءة سياق اللحن المحفوظ مرة واحدة عند التحميل ======
+  useEffect(() => {
+    const savedHymn = loadSessionState<SavedHymnContext>(STORAGE_KEYS.hymn);
+    const savedLyricsScroll = loadSessionState<number>(
+      STORAGE_KEYS.lyricsScroll,
+    );
+    const isValidStage = (Object.values(StageKey) as string[]).includes(
+      savedHymn?.stage ?? "",
+    );
+    pendingRestoreRef.current =
+      savedHymn &&
+      isValidStage &&
+      typeof savedHymn.id === "string" &&
+      typeof savedHymn.level === "string" &&
+      savedHymn.level !== ""
+        ? {
+            context: savedHymn,
+            lyricsScroll:
+              typeof savedLyricsScroll === "number" ? savedLyricsScroll : null,
+          }
+        : null;
+  }, []);
+
+  // ====== حفظ سياق اللحن المفتوح ======
+  useEffect(() => {
+    if (fullscreenLyrics && stage && level) {
+      saveSessionState(STORAGE_KEYS.hymn, {
+        stage,
+        level,
+        id: fullscreenLyrics.id,
+      });
+    }
+  }, [fullscreenLyrics, stage, level]);
 
   // ====== اكتشاف iOS ======
   useEffect(() => {
@@ -172,6 +236,37 @@ export default function MelodiesPage() {
   }, [stage]);
 
   const videos = useMemo(() => getVideos(stageData, level), [stageData, level]);
+
+  // ====== استعادة اللحن المفتوح وموضع التمرير بعد التحديث ======
+  useEffect(() => {
+    const pending = pendingRestoreRef.current;
+    if (!pending) return;
+
+    // طبّق المرحلة والمستوى المحفوظين أولاً وانتظر تحميل بياناتهما
+    if (stage !== pending.context.stage || level !== pending.context.level) {
+      setStage(pending.context.stage);
+      setLevel(pending.context.level);
+      return;
+    }
+
+    if (!stageData) return;
+
+    pendingRestoreRef.current = null;
+
+    const video = videos.find((v) => v.id === pending.context.id);
+    if (video) {
+      setFullscreenLyrics(video);
+      const scrollTop = pending.lyricsScroll ?? 0;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (lyricsScrollRef.current) {
+            lyricsScrollRef.current.scrollTop = scrollTop;
+          }
+          setShowLanguageBar(scrollTop <= 8);
+        });
+      });
+    }
+  }, [stage, level, stageData, videos]);
 
   const filteredVideos = videos;
 
@@ -257,19 +352,55 @@ export default function MelodiesPage() {
     setLevel(newStage === StageKey.WeddingOfCana ? "الأول" : "");
     setFullscreenLyrics(null);
     setShowVideoInModal(false);
+    pendingRestoreRef.current = null;
+    clearSessionState(STORAGE_KEYS.hymn);
+    clearSessionState(STORAGE_KEYS.lyricsScroll);
   }, []);
 
   const handleLevelChange = useCallback((newLevel: string) => {
     setLevel(newLevel);
+    pendingRestoreRef.current = null;
   }, []);
+
+  const handleLyricsScroll = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      const scrollTop = event.currentTarget.scrollTop;
+      setShowLanguageBar(scrollTop <= 8);
+      if (lyricsScrollTimer.current !== null) {
+        clearTimeout(lyricsScrollTimer.current);
+      }
+      lyricsScrollTimer.current = setTimeout(() => {
+        saveSessionState(
+          STORAGE_KEYS.lyricsScroll,
+          Math.round(scrollTop),
+        );
+      }, 150);
+    },
+    [],
+  );
 
   const openLyrics = useCallback(
     (video: Video) => {
       if (!stage || !level) return;
+      pendingRestoreRef.current = null;
       setFullscreenLyrics(video);
     },
     [level, stage],
   );
+
+  const closeLyricsModal = useCallback(() => {
+    setFullscreenLyrics(null);
+    setShowVideoInModal(false);
+    setIsMinimized(false);
+    setIsVideoPlaying(false);
+    setShowControlsPanel(false);
+    clearSessionState(STORAGE_KEYS.hymn);
+    clearSessionState(STORAGE_KEYS.lyricsScroll);
+  }, []);
+
+  // ====== زر الرجوع في الهاتف: يُغلق العنصر المفتوح أولاً ======
+  useBackHandler(!!fullscreenLyrics, closeLyricsModal);
+  useBackHandler(showControlsPanel, () => setShowControlsPanel(false));
 
   // ====== Memoized computed values ======
   const visibleColumns = useMemo(
@@ -283,14 +414,6 @@ export default function MelodiesPage() {
     () => 20 + disabledColumns * 2,
     [disabledColumns],
   );
-
-  const increaseFontSize = useCallback(() => {
-    setFontSize((prev) => Math.min(prev + 1, maxFontSize));
-  }, [maxFontSize]);
-
-  const decreaseFontSize = useCallback(() => {
-    setFontSize((prev) => Math.max(prev - 1, 10));
-  }, []);
 
   // ====== دوال تحريك الفيديو ======
   const handleDragStart = (e: React.MouseEvent | React.TouchEvent) => {
@@ -396,6 +519,18 @@ export default function MelodiesPage() {
   const fullscreenVideoUrl = fullscreenLyrics
     ? getCurrentVideoUrl(fullscreenLyrics)
     : undefined;
+  const selectedStageLabel =
+    {
+      [StageKey.Kindergarten]: "حضانة",
+      [StageKey.FirstSecond]: "أولى و ثانية",
+      [StageKey.ThirdFourth]: "ثالثة و رابعة",
+      [StageKey.FifthSixth]: "خامسة و سادسة",
+      [StageKey.Middle]: "إعدادي",
+      [StageKey.High]: "ثانوي",
+      [StageKey.University]: "جامعة",
+      [StageKey.Servants]: "خدام وخادمات",
+      [StageKey.WeddingOfCana]: "عرس قانا الجليل",
+    }[stage as StageKey] || "";
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-950 text-white font-sans">
@@ -460,45 +595,63 @@ export default function MelodiesPage() {
               </div>
             )}
 
-            {/* Videos Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {filteredVideos.map((v) => {
-                const videoUrl = getCurrentVideoUrl(v);
-                return (
-                  <div
-                    key={v.id}
-                    className="bg-gray-900 rounded-3xl overflow-hidden border border-white/5 shadow-2xl"
-                  >
-                    <div className="aspect-video bg-black relative">
-                      {videoUrl ? (
-                        <LazyVideo
-                          src={videoUrl}
-                          title={v.title}
-                          startTime={videoTime[v.id] || 0}
-                          onTimeUpdate={(time) =>
-                            setVideoTime((prev) => ({ ...prev, [v.id]: time }))
-                          }
+            {/* Hymns List */}
+            <div className="hymn-list">
+              {filteredVideos.map((v, index) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => openLyrics(v)}
+                  className="hymn-list-item"
+                  aria-label={`عرض كلمات اللحن: ${v.title}`}
+                >
+                  <span className="hymn-list-item__number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span className="hymn-list-item__body">
+                    <span className="hymn-list-item__title">{v.title}</span>
+                    <span className="hymn-list-item__meta">
+                      <span className="hymn-list-item__lang">عربي وقبطي</span>
+                      <svg
+                        className="hymn-list-item__audio"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+                        <path
+                          d="M15.5 8.5a5 5 0 0 1 0 7"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
                         />
-                      ) : (
-                        <div className="flex flex-col items-center justify-center h-full text-gray-600 italic">
-                          <span className="text-4xl mb-2">🎬</span> متاح قريباً
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-6">
-                      <h3 className="text-xl font-bold mb-4">{v.title}</h3>
-                      <div className="grid grid-cols-1 gap-2">
-                        <button
-                          onClick={() => openLyrics(v)}
-                          className="w-full py-3 bg-blue-600/10 text-blue-400 border border-blue-600/30 rounded-xl font-bold hover:bg-blue-600/20 transition-all"
-                        >
-                          عرض كلمات اللحن
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                        <path
+                          d="M18 6a8.5 8.5 0 0 1 0 12"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </span>
+                  </span>
+                  <span className="hymn-list-item__arrow" aria-hidden="true">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M15 18l-6-6 6-6" />
+                    </svg>
+                  </span>
+                </button>
+              ))}
             </div>
             {!isStageLoading &&
               stage &&
@@ -531,7 +684,7 @@ export default function MelodiesPage() {
               الهيدر المُعدَّل - أيقونة الترس مع الأنيميشن والإغلاق الذكي
           ============================================================ */}
           <header
-            className={`sticky z-50 p-3 md:p-4 bg-gray-900 border-b border-white/10 flex items-center gap-2 ${isIOS ? "ios-safe-lyrics-header" : "top-0"}`}
+            className={`sticky z-[200] p-3 md:p-4 bg-gray-900 border-b border-white/10 flex items-center gap-2 ${isIOS ? "ios-safe-lyrics-header" : "top-0"}`}
           >
             <div className="flex items-center gap-2 flex-shrink-0">
               {/* حاوية الترس مع الـ Ref للإغلاق الذكي */}
@@ -560,21 +713,22 @@ export default function MelodiesPage() {
                 <AnimatePresence>
                   {showControlsPanel && (
                     <motion.div
-                      initial={{ opacity: 0, scale: 0.92, y: -16, x: 8 }}
-                      animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
-                      exit={{ opacity: 0, scale: 0.92, y: -16, x: 8 }}
+                      initial={{ opacity: 0, y: "100%" }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: "100%" }}
                       transition={{
                         type: "spring",
                         damping: 22,
                         stiffness: 320,
                       }}
                       className="
-                        absolute top-full mt-3 right-0 z-30
+                        fixed inset-x-0 bottom-0 z-[120]
                         bg-gray-900/98 border border-blue-500/20 rounded-2xl
                         shadow-[0_20px_60px_rgba(0,0,0,0.6)] backdrop-blur-xl
 
                         flex flex-col gap-5 p-5
-                        w-72 max-w-[92vw]
+                        w-full max-w-none rounded-b-none
+                        pb-[calc(1.25rem+env(safe-area-inset-bottom))]
 
                         [@media(orientation:landscape)]:flex-row
                         [@media(orientation:landscape)]:gap-4
@@ -634,32 +788,19 @@ export default function MelodiesPage() {
                         <label className="text-[11px] uppercase tracking-widest text-blue-400 font-bold px-1">
                           حجم الخط
                         </label>
-                        <div className="flex items-center gap-3 bg-gray-800/50 p-1.5 rounded-xl border border-white/5">
-                          <button
-                            onClick={decreaseFontSize}
-                            className="w-10 h-10 bg-gray-700 hover:bg-gray-600 active:scale-95 rounded-lg flex items-center justify-center transition-all shadow-lg flex-shrink-0"
-                          >
-                            <span className="text-xl font-bold text-blue-400">
-                              −
-                            </span>
-                          </button>
-                          <div className="flex-1 text-center">
-                            <span className="text-lg font-mono font-bold text-white">
-                              {fontSize}
-                            </span>
-                            <span className="text-[10px] block text-gray-500">
-                              px
-                            </span>
-                          </div>
-                          <button
-                            onClick={increaseFontSize}
-                            className="w-10 h-10 bg-gray-700 hover:bg-gray-600 active:scale-95 rounded-lg flex items-center justify-center transition-all shadow-lg flex-shrink-0"
-                          >
-                            <span className="text-xl font-bold text-blue-400">
-                              +
-                            </span>
-                          </button>
+                        <div className="font-size-control">
+                          <span className="font-size-control__small">A-</span>
+                          <input
+                            type="range"
+                            min="10"
+                            max={maxFontSize}
+                            value={fontSize}
+                            onChange={(event) => setFontSize(Number(event.target.value))}
+                            aria-label="حجم خط كلمات اللحن"
+                          />
+                          <span className="font-size-control__large">A+</span>
                         </div>
+                        <p className="text-center text-xs text-gray-400">معاينة حجم الخط: {fontSize}px</p>
                       </div>
 
                       {/* --- قسم اللغات --- */}
@@ -667,6 +808,7 @@ export default function MelodiesPage() {
                         className="
                         flex flex-col gap-3 flex-1
                         [@media(orientation:landscape)]:min-w-[170px]
+                        hidden
                       "
                       >
                         <label className="text-[11px] uppercase tracking-widest text-emerald-400 font-bold px-1">
@@ -722,35 +864,6 @@ export default function MelodiesPage() {
                         </div>
                       </div>
 
-                      {/* --- قسم الأدوات --- */}
-                      <div
-                        className="
-                        flex flex-col gap-2 pt-2 border-t border-white/5
-                        [@media(orientation:landscape)]:border-t-0
-                        [@media(orientation:landscape)]:pt-0
-                        [@media(orientation:landscape)]:flex-shrink-0
-                        [@media(orientation:landscape)]:min-w-[150px]
-                      "
-                      >
-                        <label className="text-[11px] uppercase tracking-widest text-orange-400 font-bold px-1">
-                          الأدوات
-                        </label>
-
-                        <button
-                          onClick={() => {
-                            const btn = document.getElementById(
-                              "landscape-toggle-button",
-                            ) as HTMLButtonElement | null;
-                            if (btn) {
-                              btn.click();
-                            }
-                          }}
-                          className="w-full px-4 py-2.5 rounded-xl font-bold text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 transition-all flex items-center justify-center gap-2"
-                        >
-                          <span className="text-sm">🔄</span>
-                          تدوير الشاشة
-                        </button>
-                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -758,7 +871,7 @@ export default function MelodiesPage() {
               {/* نهاية حاوية الترس */}
 
               {/* زر تشغيل الفيديو المدمج */}
-              {fullscreenVideoUrl && (
+              {false && fullscreenVideoUrl && (
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => setShowVideoInModal((prev) => !prev)}
@@ -777,19 +890,15 @@ export default function MelodiesPage() {
               )}
             </div>
 
-            <h2 className="text-blue-400 font-bold text-sm md:text-lg flex-1 text-center md:text-right">
-              {fullscreenLyrics.title}
-            </h2>
+            <div className="hymn-modal-heading">
+              <p className="hymn-modal-heading__stage">
+                {selectedStageLabel} - {level}
+              </p>
+              <h2>{fullscreenLyrics.title}</h2>
+            </div>
 
             <button
-              onClick={() => {
-                setFullscreenLyrics(null);
-                setShowHazzat(false);
-                setShowVideoInModal(false);
-                setIsMinimized(false);
-                setIsVideoPlaying(false);
-                setShowControlsPanel(false);
-              }}
+              onClick={closeLyricsModal}
               className="text-2xl md:text-3xl p-2 hover:bg-white/10 rounded-lg transition-colors flex-shrink-0"
               aria-label="إغلاق"
             >
@@ -800,8 +909,41 @@ export default function MelodiesPage() {
               نهاية الهيدر
           ============================================================ */}
 
+          <div
+            className={`hymn-language-underbar ${showLanguageBar ? "" : "hymn-language-underbar--hidden"}`}
+            aria-hidden={!showLanguageBar}
+            inert={!showLanguageBar || undefined}
+          >
+            <div className="language-switcher" aria-label="اختيار لغات اللحن">
+              {[
+                { label: "قبطي", tone: "coptic", state: showCoptic, setter: setShowCoptic },
+                { label: "قبطي معرب", tone: "coptic-arabic", state: showCopticArabic, setter: setShowCopticArabic },
+                { label: "عربي", tone: "arabic", state: showArabic, setter: setShowArabic },
+              ].map((language) => (
+                <button
+                  key={language.label}
+                  type="button"
+                  aria-pressed={language.state}
+                  aria-disabled={language.state && visibleColumns === 1}
+                  onClick={() => {
+                    if (language.state && visibleColumns === 1) return;
+                    language.setter(!language.state);
+                  }}
+                  className={`language-switcher__button language-switcher__button--${language.tone} ${language.state ? "is-active" : "is-off"} ${language.state && visibleColumns === 1 ? "is-required" : ""}`}
+                >
+                  {language.label}
+                  <span className="language-check" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="relative flex flex-1 overflow-hidden">
-            <div className="flex-1 overflow-y-auto bg-gray-950 p-2 md:p-6 relative scroll-smooth">
+            <div
+              ref={lyricsScrollRef}
+              className="hymn-scroll-area flex-1 overflow-y-auto bg-gray-950 p-2 md:p-6 relative scroll-smooth"
+              onScroll={handleLyricsScroll}
+            >
               <div className="w-full max-w-7xl mx-auto">
                 <AnimatePresence mode="popLayout">
                   {showVideoInModal &&
@@ -1155,6 +1297,26 @@ export default function MelodiesPage() {
                           </div>
                         )}
 
+                        {showArabic && (
+                          <div
+                            dir="rtl"
+                            lang="ar"
+                            className={`lyrics-col lyrics-col-arabic ${
+                              isSectionHeader ? "lyrics-section-text" : ""
+                            }`}
+                            style={
+                              {
+                                "--font-size": `${fontSize + 3}px`,
+                              } as React.CSSProperties & {
+                                "--font-size": string;
+                              }
+                            }
+                            dangerouslySetInnerHTML={{
+                              __html: arabic[i] || "-",
+                            }}
+                          />
+                        )}
+
                         {showCopticArabic && (
                           <div
                             dir="rtl"
@@ -1191,26 +1353,6 @@ export default function MelodiesPage() {
                             }
                             dangerouslySetInnerHTML={{
                               __html: coptic[i] || "-",
-                            }}
-                          />
-                        )}
-
-                        {showArabic && (
-                          <div
-                            dir="rtl"
-                            lang="ar"
-                            className={`lyrics-col lyrics-col-arabic ${
-                              isSectionHeader ? "lyrics-section-text" : ""
-                            }`}
-                            style={
-                              {
-                                "--font-size": `${fontSize + 3}px`,
-                              } as React.CSSProperties & {
-                                "--font-size": string;
-                              }
-                            }
-                            dangerouslySetInnerHTML={{
-                              __html: arabic[i] || "-",
                             }}
                           />
                         )}
@@ -1385,6 +1527,8 @@ export default function MelodiesPage() {
                     </div>
                   </div>
                 )}
+
+                <AudioPlayer src={PLACEHOLDER_AUDIO_URL} />
               </div>
             </div>
           </div>
