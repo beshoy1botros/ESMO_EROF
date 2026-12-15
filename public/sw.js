@@ -1,29 +1,19 @@
 /**
  * ESMO_EROF Service Worker — Offline-First Edition
  *
- * ✅ الإصلاحات الجوهرية في هذه النسخة:
+ * التطبيق بقى صوتي: مفيش فيديو، فمفيش معالجة range ولا كاش فيديو.
+ *
+ * ✅ اللي بيدعمه الـ worker:
  * ─────────────────────────────────────────────────────────────────────────────
- * 🔴 FIX 1: buildRangedResponse → Streaming بدل blob()
- *    السبب: blob() كانت تحمّل الفيديو كله في الذاكرة (مثلاً 300MB دفعة واحدة)
- *    على الموبايل ده بيفشل صامتاً → لا 206 response → الفيديو مش بيشتغل
- *    الحل: TransformStream يقرأ بايت بايت بدون تحميل الكل
+ * 1. كاشات البناء (static/fonts) اسمها بيتغيّر مع كل إصدار، وبتتمسح عند التحديث
+ *    عشان الزائر اللي عنده نسخة قديمة يوصله الجديد.
+ * 2. كاش الصور الدائم (صور الهزات) — بيفضل عبر الإصدارات.
+ * 3. تحميل مسبق للصور عبر Min-Heap بأولويات.
+ * 4. الصفحات: الشبكة أولاً مع Fallback للكاش (عشان العمل أوفلاين).
+ * 5. تنظيف LRU لكاش الصور عشان مايكبرش بلا حدود.
  *
- * 🔴 FIX 2: تخزين الفيديو مع Content-Length + Accept-Ranges مضمونة
- *    السبب: لو الـ response المخزنة مالهاش Content-Length، مش ممكن نعمل range
- *    الحل: إعادة بناء الـ response بعد التخزين مع inject الـ headers الناقصة
- *
- * 🔴 FIX 3: تنظيف الـ URL قبل البحث في الكاش
- *    السبب: LazyVideo بتضيف ?_cb=timestamp → مطابقة خاطئة → cache miss دايماً
- *    الحل: نشيل الـ query string قبل البحث والتخزين
- *
- * 🟡 FIX 4: منع إعادة التخزين لو الفيديو موجود بالفعل (مش offline)
- *    السبب: SWR كان بيعيد تحميل الفيديو كل مرة في الخلفية حتى لو موجود
- *
- * � FIX 5: تجاوز كاش الـ CDN الملوث (CORS Fix)
- *    السبب: طلبات الفيديوهات بدون CORS كانت تلوث كاش الـ CDN/Browser وتمنع التخزين المسبق.
- *    الحل: استخدام cache: 'no-store' و query param عشوائي لإجبار السيرفر على إرسال Headers صحيحة.
- *
- * 🟡 FIX 6: إبلاغ التطبيق بحالة persist()
+ * ملاحظة: ملفات الصوت بتتقدّم من الشبكة مباشرة (المتصفح بيتعامل مع الـ range
+ * بنفسه)، والـ worker مابيعترضهاش.
  */
 
 // ─── الإصدار النهائي والمستقر ──────────────────────────────────────────────────
@@ -33,21 +23,19 @@ const BUILD_VERSION = "__SW_BUILD_VERSION__";
 
 const CACHE_VERSION = `esmo-erof-stable-${BUILD_VERSION}`;
 
-// كاشات المحتوى — بتفضل عبر الإصدارات (فيديوهات وصور المستخدم اللي اتحمّلت)
+// كاش المحتوى — بيفضل عبر الإصدارات (صور الهزات اللي اتحمّلت)
 const IMAGE_CACHE = "esmo-erof-permanent-images";
-const VIDEO_CACHE = "esmo-erof-permanent-videos";
 
 // كاشات البناء — اسمها بيتغيّر مع كل إصدار وبتتمسح عند التحديث
 const STATIC_CACHE = `esmo-erof-static-${BUILD_VERSION}`;
 const FONT_CACHE = `esmo-erof-fonts-${BUILD_VERSION}`;
 
-const VALID_CACHES = [STATIC_CACHE, FONT_CACHE, IMAGE_CACHE, VIDEO_CACHE];
+const VALID_CACHES = [STATIC_CACHE, FONT_CACHE, IMAGE_CACHE];
 
 // كل الكاشات اللي بتخص التطبيق — التنطيف ميمسحش كاشات تانية على نفس الدومين
 const CACHE_PREFIX = "esmo-erof-";
 
 // ─── حدود التخزين (بالبايت) ──────────────────────────────────────────────────
-const MAX_VIDEO_CACHE_SIZE = 2 * 1024 ** 3; // 2 GB
 const MAX_IMAGE_CACHE_SIZE = 100 * 1024 ** 2; // 100 MB
 const MAX_STATIC_CACHE_SIZE = 50 * 1024 ** 2; // 50 MB
 const MAX_FONT_CACHE_SIZE = 10 * 1024 ** 2; // 10 MB
@@ -199,9 +187,6 @@ const prewarmHeap = new MinHeap();
 const prewarmInSet = new Set();
 let prewarmActive = false;
 
-// لتجنب تكرار جلب نفس الفيديو في نفس الوقت
-const activeVideoFetches = new Map();
-
 // ─── فحص جودة الشبكة ─────────────────────────────────────────────────────────
 function isSlowNetwork() {
   const conn = self.navigator?.connection;
@@ -209,27 +194,6 @@ function isSlowNetwork() {
   return (
     ["slow-2g", "2g"].includes(conn.effectiveType) || conn.saveData === true
   );
-}
-
-// ─── ✅ دالة مساعدة: تنظيف URL من Cache Busters ──────────────────────────────
-/**
- * نشيل أي query string زيادة (?_cb=... أو غيرها) عشان نضمن تطابق الكاش
- * الفيديو المخزن بـ /video.mp4 مش هيتلاقى لو طلبناه بـ /video.mp4?_cb=1234
- */
-function cleanVideoUrl(url) {
-  try {
-    const u = new URL(url);
-    // احتفظ بالـ query parameters الأصلية إلا لو كانت cache buster فقط
-    u.searchParams.delete("_cb");
-    // لو بعد الحذف ما فيش params تانية، ارجع الـ URL بدون query string
-    if ([...u.searchParams.keys()].length === 0) {
-      return u.origin + u.pathname;
-    }
-    return u.toString();
-  } catch {
-    // لو URL مش صالح، ارجعه زي ما هو
-    return url.split("?")[0];
-  }
 }
 
 // ─── تثبيت Service Worker ────────────────────────────────────────────────────
@@ -283,8 +247,15 @@ self.addEventListener("activate", (event) => {
           // مش كاش بتاعنا — منلمسوش
           if (!name.startsWith(CACHE_PREFIX)) return null;
 
-          // ✅ كاشات المحتوى القديمة (فيديو/صور): ننقل محتواها للكاش الدائم
-          //    عشان المستخدم ميفقدش اللي حمّله offline
+          // كاش الفيديو القديم: التطبيق مابقاش فيه فيديو، فبنحرّره
+          // (كان ممكن يكون واخد جيجابايتات من مساحة المستخدم)
+          if (isLegacyVideoCache(name)) {
+            console.log("[SW] حذف كاش الفيديو القديم:", name);
+            return caches.delete(name);
+          }
+
+          // ✅ كاش الصور القديم: ننقل محتواه للكاش الدائم
+          //    عشان المستخدم ميفقدش صور الهزات اللي حمّلها offline
           if (isContentCache(name)) return migrateContentCache(name);
 
           // ✅ أي كاش تاني (static/fonts) خاص بنسخة قديمة → يتحذف.
@@ -302,18 +273,21 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** كاش محتوى (فيديو/صور) لا كاش بناء */
+/** كاش صور قديم (لا كاش بناء) */
 function isContentCache(name) {
-  return /-videos?(-|$)/.test(name) || /-images?(-|$)/.test(name);
+  return /-images?(-|$)/.test(name);
+}
+
+/** كاش فيديو من نسخة قديمة — بقى ماله لازمة */
+function isLegacyVideoCache(name) {
+  return /-videos?(-|$)/.test(name);
 }
 
 /**
- * نقل الفيديوهات/الصور من كاش قديم إلى الكاش الدائم الحالي
+ * نقل الصور من كاش قديم إلى الكاش الدائم الحالي
  */
 async function migrateContentCache(oldCacheName) {
-  const targetCacheName = /-videos?(-|$)/.test(oldCacheName)
-    ? VIDEO_CACHE
-    : IMAGE_CACHE;
+  const targetCacheName = IMAGE_CACHE;
 
   const oldCache = await caches.open(oldCacheName);
   const targetCache = await caches.open(targetCacheName);
@@ -341,10 +315,6 @@ self.addEventListener("fetch", (event) => {
   if (url.hostname.includes("api.countapi.xyz")) return;
   if (request.method !== "GET") return;
 
-  if (isVideoRequest(request)) {
-    event.respondWith(handleVideoRequest(request));
-    return;
-  }
   if (
     url.hostname.includes("fonts.googleapis.com") ||
     url.hostname.includes("fonts.gstatic.com")
@@ -369,328 +339,6 @@ self.addEventListener("fetch", (event) => {
     fetch(request).catch(() => new Response(null, { status: 503 })),
   );
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// ✅ FIX 1+2+3: معالجة طلبات الفيديو — الإصلاح الجوهري
-// ═══════════════════════════════════════════════════════════════════════════════
-
-async function handleVideoRequest(request) {
-  const cache = await caches.open(VIDEO_CACHE);
-  // ✅ FIX 3: نظّف الـ URL من cache busters قبل البحث
-  const cleanUrl = cleanVideoUrl(request.url);
-  const cleanReq = new Request(cleanUrl, { method: "GET" });
-  const rangeHeader = request.headers.get("range");
-
-  // ── بحث في الكاش (البحث في كل كاشات الفيديوهات المتاحة) ────────────────────────
-  let cachedResponse = await cache.match(cleanReq);
-
-  if (!cachedResponse) {
-    // البحث في الكاشات القديمة إذا لم يوجد في الكاش الحالي
-    const allCaches = await caches.keys();
-    for (const name of allCaches) {
-      if (name.includes("-videos") && name !== VIDEO_CACHE) {
-        const oldCache = await caches.open(name);
-        cachedResponse = await oldCache.match(cleanReq);
-        if (cachedResponse) {
-          console.log(`[SW] تم العثور على الفيديو في كاش قديم: ${name}`);
-          // اختيارياً: نقل الفيديو للكاش الجديد
-          cache.put(cleanReq, cachedResponse.clone());
-          break;
-        }
-      }
-    }
-  }
-
-  if (cachedResponse) {
-    // تأكد إن الـ response الجاية من الكاش صالحة
-    if (!cachedResponse.ok && cachedResponse.status !== 206) {
-      console.warn("[SW] كاش تالف، حذف وإعادة جلب:", cleanUrl);
-      await cache.delete(cleanReq);
-      await idbDelete(VIDEO_CACHE, cleanUrl);
-      return fetchVideoFromNetwork(request, cache, cleanReq, cleanUrl);
-    }
-
-    idbPut(VIDEO_CACHE, cleanUrl);
-
-    if (rangeHeader) {
-      // ✅ FIX 1: Streaming Range — بدون تحميل الفيديو كله في الذاكرة
-      const ranged = await buildRangedResponseStreaming(
-        cachedResponse,
-        rangeHeader,
-      );
-      if (ranged) return ranged;
-      // Fallback: ارجع الملف كاملاً، المتصفح يتعامل معاه
-      console.warn("[SW] Range fallback → 200 كامل");
-      return cachedResponse;
-    }
-
-    // ✅ FIX 4: SWR فقط لو الفيديو مش offline وفيه شبكة
-    if (navigator.onLine && !isSlowNetwork()) {
-      fetchAndCacheVideo(cleanUrl, cache, cleanReq).catch(() => {});
-    }
-    return cachedResponse;
-  }
-
-  // ── مش في الكاش → جلب من الشبكة ──────────────────────────────────────────
-  return fetchVideoFromNetwork(request, cache, cleanReq, cleanUrl);
-}
-
-// ─── ✅ FIX 1: Streaming Range Response — قلب الحل ───────────────────────────
-/**
- * يخدم جزء من فيديو مخزن بدون تحميله كله في الذاكرة.
- *
- * الفرق عن النسخة القديمة:
- *   قديم → blob() → يحمّل 300MB+ في RAM → OOM على الموبايل → null → فشل
- *   جديد → ReadableStream → يقرأ chunk بـ chunk → لا استهلاك ذاكرة زيادة
- */
-async function buildRangedResponseStreaming(fullResponse, rangeHeader) {
-  try {
-    const rangeMatch = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
-    if (!rangeMatch) return null;
-
-    const contentLength = fullResponse.headers.get("content-length");
-    if (!contentLength) {
-      // بدون Content-Length مش نعرف نحسب النطاق → ارجع null
-      console.warn("[SW] Content-Length مفقود — لا يمكن بناء Range response");
-      return null;
-    }
-
-    const total = parseInt(contentLength, 10);
-    const start = parseInt(rangeMatch[1], 10);
-    const end = rangeMatch[2] ? parseInt(rangeMatch[2], 10) : total - 1;
-    const safeEnd = Math.min(end, total - 1);
-    const needed = safeEnd - start + 1;
-
-    // نطاق غير صالح
-    if (start >= total || needed <= 0) {
-      return new Response(null, {
-        status: 416,
-        headers: { "Content-Range": `bytes */${total}` },
-      });
-    }
-
-    // ✅ التحقق من دعم TransformStream (للأجهزة القديمة)
-    if (typeof TransformStream === "undefined") {
-      console.warn("[SW] TransformStream غير مدعوم - استخدام الرد الكامل");
-      return fullResponse;
-    }
-
-    // ✅ TransformStream: لا blob، لا ArrayBuffer كامل في الذاكرة
-    const { readable, writable } = new TransformStream();
-    const writer = writable.getWriter();
-    const reader = fullResponse.body.getReader();
-
-    // شغّل القراءة في الخلفية
-    (async () => {
-      let position = 0; // بايت قرأناه من أول الملف
-      let bytesWritten = 0; // بايت كتبناه في الـ stream
-
-      try {
-        while (bytesWritten < needed) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunkStart = position;
-          const chunkEnd = position + value.length - 1;
-          position += value.length;
-
-          // هذا الـ chunk قبل النطاق المطلوب → تجاهله كاملاً
-          if (chunkEnd < start) continue;
-
-          // هذا الـ chunk بعد نهاية النطاق → وقّف
-          if (chunkStart > safeEnd) break;
-
-          // احسب التقاطع بين الـ chunk والنطاق المطلوب
-          const sliceFrom = Math.max(0, start - chunkStart);
-          const sliceTo = Math.min(value.length, safeEnd - chunkStart + 1);
-          const slice = value.subarray(sliceFrom, sliceTo);
-
-          await writer.write(slice);
-          bytesWritten += slice.length;
-        }
-      } catch (err) {
-        // تجاهل أخطاء الإلغاء العادية (AbortError) أو الأخطاء غير المعرفة
-        if (err && err.name !== "AbortError") {
-          console.error("[SW] Stream error:", err);
-        }
-      } finally {
-        try {
-          await writer.close();
-        } catch {
-          /* تجاهل */
-        }
-        try {
-          await reader.cancel();
-        } catch {
-          /* تجاهل */
-        }
-      }
-    })();
-
-    return new Response(readable, {
-      status: 206,
-      headers: {
-        "Content-Type": fullResponse.headers.get("Content-Type") ?? "video/mp4",
-        "Content-Range": `bytes ${start}-${safeEnd}/${total}`,
-        "Content-Length": String(needed),
-        "Accept-Ranges": "bytes",
-      },
-    });
-  } catch (err) {
-    console.error("[SW] buildRangedResponseStreaming خطأ:", err);
-    return null;
-  }
-}
-
-// ─── ✅ FIX 2: تخزين الفيديو مع ضمان Content-Length + Accept-Ranges ──────────
-/**
- * المشكلة: لو الـ response المخزنة مالهاش Content-Length،
- * مش هنقدر نعمل range requests من الكاش → الفيديو لن يعمل offline.
- *
- * الحل: بعد ما نجيب الفيديو من الشبكة، لو Content-Length ناقص،
- * نقرأ الـ body ونحسب الحجم بنفسنا ونحط الـ headers يدوياً.
- */
-async function fetchVideoFromNetwork(request, cache, cleanReq, cleanUrl) {
-  const slow = isSlowNetwork();
-  const targetUrl = cleanUrl ?? request.url;
-
-  const corsOptions = {
-    method: "GET",
-    mode: "cors",
-    credentials: "omit",
-    headers: {},
-  };
-
-  try {
-    let response = await fetch(new Request(targetUrl, corsOptions));
-
-    // إذا فشل الطلب الأول (احتمال تلوث الكاش)، جرب مع bypass
-    if (!response.ok && response.status !== 404) {
-      const bypassUrl =
-        targetUrl +
-        (targetUrl.includes("?") ? "&" : "?") +
-        "cors_retry=" +
-        Date.now();
-      response = await fetch(
-        new Request(bypassUrl, { ...corsOptions, cache: "no-store" }),
-      );
-    }
-
-    if (response.ok && !slow) {
-      const withinLimit = await isWithinQuota(MAX_VIDEO_CACHE_SIZE);
-      if (withinLimit) {
-        // استخدام fetchAndCacheVideo لضمان عدم التكرار
-        fetchAndCacheVideo(cleanUrl || request.url, cache, cleanReq).catch(
-          () => {},
-        );
-      }
-    }
-
-    return response;
-  } catch (error) {
-    if (error.name === "TypeError" && !navigator.onLine) {
-      // نحن في وضع الأوفلاين والفيديو غير مخزن
-    } else {
-      console.error(
-        "[SW] فشل جلب الفيديو من الشبكة (احتمال مشكلة CORS):",
-        error,
-      );
-      console.warn(
-        "[SW] ⚠️ تنبيه: يجب إضافة Origin 'https://esmo-erof.vercel.app' في إعدادات Cloudflare R2 bucket CORS.",
-      );
-    }
-    return new Response(null, { status: 503 });
-  }
-}
-
-/**
- * يخزّن الفيديو مع إضافة Content-Length و Accept-Ranges إن كانا غائبَين.
- * هذا هو ما يضمن قدرتنا على Range requests لاحقاً من الكاش.
- */
-async function cacheVideoWithHeaders(response, cache, cleanReq, cleanUrl) {
-  const existingCL = response.headers.get("content-length");
-  const isVideo = isVideoRequest({ url: cleanUrl || cleanReq.url });
-
-  let finalResponse;
-
-  if (existingCL && (isVideo ? response.headers.get("accept-ranges") : true)) {
-    // ✅ الـ headers موجودة → خزّن مباشرة
-    finalResponse = response;
-  } else {
-    // ⚠️ الـ headers ناقصة → اقرأ الـ body وحسب الحجم
-    const bodyBuffer = await response.arrayBuffer();
-    const size = bodyBuffer.byteLength;
-
-    const headers = new Headers(response.headers);
-    headers.set("Content-Length", String(size));
-
-    if (isVideo) {
-      headers.set("Accept-Ranges", "bytes");
-      if (!headers.get("content-type")) {
-        headers.set("Content-Type", "video/mp4");
-      }
-    } else if (!headers.get("content-type")) {
-      // محاولة استنتاج نوع الصورة من الامتداد
-      const url = cleanUrl || cleanReq.url;
-      if (url.endsWith(".png")) headers.set("Content-Type", "image/png");
-      else if (url.endsWith(".jpg") || url.endsWith(".jpeg"))
-        headers.set("Content-Type", "image/jpeg");
-      else if (url.endsWith(".webp")) headers.set("Content-Type", "image/webp");
-      else headers.set("Content-Type", "image/jpeg");
-    }
-
-    finalResponse = new Response(bodyBuffer, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  }
-
-  await cache.put(cleanReq, finalResponse);
-  await idbPut(isVideo ? VIDEO_CACHE : IMAGE_CACHE, cleanUrl ?? cleanReq.url);
-  console.log(
-    `[SW] ✅ تم التخزين بنجاح (${isVideo ? "فيديو" : "صورة"}):`,
-    cleanReq.url,
-  );
-}
-
-async function fetchAndCacheVideo(url, cache, cleanReq) {
-  const cleanUrl = cleanVideoUrl(url);
-  if (activeVideoFetches.has(cleanUrl)) return activeVideoFetches.get(cleanUrl);
-
-  const fetchPromise = (async () => {
-    // إضافة query param لتجاوز كاش الـ CDN الذي قد يكون ملوثاً بطلبات No-CORS
-    const bypassUrl =
-      cleanUrl +
-      (cleanUrl.includes("?") ? "&" : "?") +
-      "cors_fix=" +
-      Date.now();
-    const corsReq = new Request(bypassUrl, {
-      method: "GET",
-      mode: "cors",
-      credentials: "omit",
-      cache: "no-store", // إجبار المتصفح على جلب نسخة جديدة من السيرفر
-      referrerPolicy: "no-referrer",
-    });
-    try {
-      const response = await fetch(corsReq);
-      if (response.ok) {
-        await cacheVideoWithHeaders(response, cache, cleanReq, cleanUrl);
-      }
-    } catch (err) {
-      if (err.name === "TypeError" && navigator.onLine) {
-        console.warn(
-          `[SW] فشل التخزين المسبق لـ ${cleanUrl} بسبب CORS. يرجى مراجعة إعدادات R2.`,
-        );
-      }
-    } finally {
-      activeVideoFetches.delete(cleanUrl);
-    }
-  })();
-
-  activeVideoFetches.set(cleanUrl, fetchPromise);
-  return fetchPromise;
-}
 
 // ─── الملفات الثابتة — Stale-While-Revalidate ────────────────────────────────
 async function handleStaticRequest(request) {
@@ -742,6 +390,23 @@ async function handleImageRequest(request) {
       ),
       { headers: { "Content-Type": "image/gif" } },
     );
+  }
+}
+
+/**
+ * جلب صورة وتخزينها — بيستخدمه التحميل المسبق
+ */
+async function fetchAndCacheImage(url, cache, cleanReq) {
+  try {
+    const response = await fetch(
+      new Request(url, { mode: "cors", credentials: "omit" }),
+    );
+    if (!response.ok) return;
+    if (!(await isWithinQuota(MAX_IMAGE_CACHE_SIZE))) return;
+    await cache.put(cleanReq, response);
+    await idbPut(IMAGE_CACHE, url);
+  } catch {
+    /* تجاهل */
   }
 }
 
@@ -810,7 +475,6 @@ async function processPrewarmQueue() {
   prewarmActive = true;
 
   try {
-    const videoCache = await caches.open(VIDEO_CACHE);
     const imageCache = await caches.open(IMAGE_CACHE);
     const CONCURRENT = isSlowNetwork() ? 1 : 3;
 
@@ -823,19 +487,15 @@ async function processPrewarmQueue() {
       await Promise.allSettled(
         batch.map(async (rawUrl) => {
           try {
-            const url = cleanVideoUrl(rawUrl);
-            const isVideo = isVideoRequest({ url });
-            const cache = isVideo ? videoCache : imageCache;
-
-            const cleanReq = new Request(url, {
+            const cache = imageCache;
+            const cleanReq = new Request(rawUrl, {
               mode: "cors",
               credentials: "omit",
             });
 
             const exists = await cache.match(cleanReq);
             if (!exists) {
-              // استخدام fetchAndCacheVideo بدلاً من الجلب المباشر لضمان عدم التكرار
-              await fetchAndCacheVideo(url, cache, cleanReq);
+              await fetchAndCacheImage(rawUrl, cache, cleanReq);
             }
           } catch {
             /* تجاهل */
@@ -849,50 +509,9 @@ async function processPrewarmQueue() {
     }
   } finally {
     prewarmActive = false;
-    enforceLRULimit(VIDEO_CACHE, MAX_VIDEO_CACHE_SIZE).catch(() => {});
     enforceLRULimit(IMAGE_CACHE, MAX_IMAGE_CACHE_SIZE).catch(() => {});
   }
 }
-
-// ─── Background Fetch ─────────────────────────────────────────────────────────
-async function startBackgroundFetch(id, urls, options = {}) {
-  try {
-    if (!self.registration.backgroundFetch) return false;
-    const existing = await self.registration.backgroundFetch.get(id);
-    if (existing) return true;
-    await self.registration.backgroundFetch.fetch(id, urls, {
-      title: options.title ?? "تحميل فيديو",
-      icons: options.icons ?? [],
-      downloadTotal: options.downloadTotal ?? 0,
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-self.addEventListener("backgroundfetchsuccess", (event) => {
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(VIDEO_CACHE);
-      const records = await event.registration.matchAll();
-      await Promise.allSettled(
-        records.map(async (record) => {
-          const response = await record.responseReady;
-          if (response.ok) {
-            const url = cleanVideoUrl(record.request.url);
-            const cleanReq = new Request(url, { method: "GET" });
-            await cacheVideoWithHeaders(response, cache, cleanReq, url);
-          }
-        }),
-      );
-      broadcast.postMessage({
-        type: "BACKGROUND_FETCH_DONE",
-        id: event.registration.id,
-      });
-    })(),
-  );
-});
 
 // ─── معالجة رسائل التطبيق ────────────────────────────────────────────────────
 self.addEventListener("message", (event) => {
@@ -908,7 +527,7 @@ self.addEventListener("message", (event) => {
       event.waitUntil(clearAllCaches());
       break;
 
-    case "PREWARM_VIDEOS": {
+    case "PREWARM_IMAGES": {
       const urls = toStringArray(data.urls);
       if (urls.length) {
         event.waitUntil(
@@ -921,7 +540,7 @@ self.addEventListener("message", (event) => {
       break;
     }
 
-    case "PREWARM_VIDEOS_PRIORITY": {
+    case "PREWARM_IMAGES_PRIORITY": {
       const urls = toStringArray(data.urls);
       if (urls.length) {
         event.waitUntil(
@@ -934,20 +553,13 @@ self.addEventListener("message", (event) => {
       break;
     }
 
-    case "BACKGROUND_FETCH": {
-      const { fetchId, urls: bfUrls, options } = data;
-      event.waitUntil(startBackgroundFetch(fetchId, bfUrls, options));
-      break;
-    }
-
-    case "EVICT_VIDEO": {
+    case "EVICT_IMAGE": {
       const urlToEvict = data.url;
       event.waitUntil(
         (async () => {
           try {
-            const cache = await caches.open(VIDEO_CACHE);
-            const clean = cleanVideoUrl(urlToEvict);
-            const target = new URL(clean);
+            const cache = await caches.open(IMAGE_CACHE);
+            const target = new URL(urlToEvict);
             const keys = await cache.keys();
             await Promise.all(
               keys.map(async (req) => {
@@ -957,7 +569,7 @@ self.addEventListener("message", (event) => {
                   rUrl.pathname === target.pathname
                 ) {
                   await cache.delete(req);
-                  await idbDelete(VIDEO_CACHE, req.url);
+                  await idbDelete(IMAGE_CACHE, req.url);
                 }
               }),
             );
@@ -973,18 +585,16 @@ self.addEventListener("message", (event) => {
       if (!ports[0]) break;
       Promise.all([
         getCacheSize(STATIC_CACHE),
-        getCacheSize(VIDEO_CACHE),
         getCacheSize(IMAGE_CACHE),
         getCacheSize(FONT_CACHE),
-      ]).then(([s, v, img, f]) => {
+      ]).then(([s, img, f]) => {
         ports[0].postMessage({
           type: "CACHE_SIZE",
           static: formatBytes(s),
-          video: formatBytes(v),
           image: formatBytes(img),
           font: formatBytes(f),
-          total: formatBytes(s + v + img + f),
-          rawBytes: { static: s, video: v, image: img, font: f },
+          total: formatBytes(s + img + f),
+          rawBytes: { static: s, image: img, font: f },
         });
       });
       break;
@@ -1015,9 +625,6 @@ self.addEventListener("message", (event) => {
 
 // ─── دوال مساعدة ──────────────────────────────────────────────────────────────
 
-function isVideoRequest(req) {
-  return /\.(mp4|webm|ogg|mov|avi|mkv)(\?|$)/i.test(req.url);
-}
 function isImageRequest(req) {
   return /\.(jpg|jpeg|png|webp|gif|svg|ico|avif)(\?|$)/i.test(req.url);
 }

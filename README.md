@@ -28,12 +28,12 @@
 - **Comprehensive Hymn Library** — Extensive collection of Coptic hymns organized by educational stages
 - **Preparatory Program** — Dedicated educational content for preliminary learning stages
 - **Liturgical Guide** — In-depth explanations of Coptic Orthodox liturgical rituals
-- **Video Tutorials** — Watch and learn hymns through step-by-step video demonstrations
+- **Audio Recordings** — Listen to each hymn as an audio recording, with lock-screen controls that keep playing when the screen is off
 
 ### 🛠️ Technical Highlights
 - **Progressive Web App (PWA)** — Installable on any device, fully functional offline
 - **High Performance** — Built with React Router v7, TypeScript, and intelligent code splitting
-- **Cloudflare R2 Media Delivery** — Fast and reliable video streaming via Cloudflare CDN
+- **Cloudflare R2 Media Delivery** — Fast and reliable audio delivery via Cloudflare CDN
 - **Responsive UI/UX** — Beautiful, animated interface that adapts to all screen sizes
 - **Full Arabic & RTL Support** — Native right-to-left layout with optimized Arabic fonts
 - **Automatic Dark Mode** — Seamless theme switching based on system preferences
@@ -88,7 +88,7 @@ ESMO_EROF/
 │   │   ├── AppInstaller.tsx      # PWA install prompt
 │   │   ├── Footer.tsx            # Page footer
 │   │   ├── Header.tsx            # Page header
-│   │   ├── LazyVideo.tsx         # Lazy-loaded video player
+│   │   ├── AudioPlayer.tsx       # Audio player + Media Session (lock screen)
 │   │   └── OfflineManager.tsx    # Offline state manager
 │   ├── routes/                   # Page-level route components
 │   │   ├── home.tsx              # Home page
@@ -145,7 +145,7 @@ ESMO_EROF/
 | Service | Role |
 |---------|------|
 | [Vercel](https://vercel.com) | Primary hosting & CI/CD |
-| [Cloudflare R2](https://developers.cloudflare.com/r2) | Video asset delivery |
+| [Cloudflare R2](https://developers.cloudflare.com/r2) | Audio recording delivery |
 | [Docker](https://www.docker.com) | Containerized deployments |
 | Service Worker | Offline caching & background sync |
 
@@ -169,7 +169,7 @@ The app can be installed as a standalone application on any device.
 The Service Worker provides full offline functionality:
 
 - **Static Asset Caching** — CSS, JavaScript, fonts, and images are cached on first visit
-- **Video Caching** — Previously watched videos play without an internet connection
+- **Image Caching** — Hymn hazzat images are cached on first view and work offline
 - **Background Sync** — Content updates automatically when the connection is restored
 - **Update Notifications** — Users are alerted when a new version is available
 
@@ -179,8 +179,56 @@ The Service Worker provides full offline functionality:
 
 This project requires no backend credentials for local development.
 
-- Cloudflare video URLs are configured in `app/utils/cloudflare.ts` via the `CLOUDFLARE_VIDEO_BASE_URL` constant.
+- Audio recording URLs are built in `app/utils/audioConfig.ts` (see **Audio Recordings** below).
 - No Supabase or external database setup is needed.
+
+---
+
+## 🎧 Audio Recordings
+
+Every hymn plays an audio file. The player, the file naming and the host are all driven by one file: `app/utils/audioConfig.ts`.
+
+### Where the files live
+
+`MELODY_AUDIO_BASE_URL` is the single base URL. It defaults to the Cloudflare R2 public bucket, and it can be overridden at build time with the `VITE_MELODY_AUDIO_BASE_URL` environment variable. The same constant also defines the path patterns, and the app builds every URL from them, so uploading an mp3 with the right name is all it takes to make a hymn playable.
+
+### File naming pattern
+
+```
+<base>/melodies/<stage>/<level>/<number>.mp3
+```
+
+| Segment | Values |
+|---------|--------|
+| `stage` | `kindergarten`, `firstSecond`, `thirdFourth`, `fifthSixth`, `middle`, `high`, `university`, `servants`, `weddingOfCana` |
+| `level` | `first`, `second`, `gifted` |
+| `number` | the hymn's position inside its level, starting at `1` |
+
+Example: the second hymn of the middle stage, second level, is `melodies/middle/second/2.mp3`.
+
+The preparatory page (المنهج التمهيدي) uses its own pattern:
+
+```
+<base>/melodies/preparatory/<stage>/<number>.mp3
+```
+
+with `stage` being `hadana`, `owla-tania-talta`, `rabaa-khamsa-satta` or `edadi-thanawi`.
+
+### Adding a recording
+
+1. Export the recording as `.mp3`.
+2. Name it by its position in the level and upload it to the matching folder in the bucket.
+3. Nothing else to change: the app builds the URL from the stage, the level and the number.
+
+If a file is missing, the player shows a clear message and an "إعادة المحاولة" (retry) button instead of a broken player.
+
+### Lock-screen controls
+
+`app/components/AudioPlayer.tsx` registers Media Session metadata (hymn title, stage and level) and handlers for play, pause, seek backward and seek forward, so playback continues with the screen off and the controls show on the lock screen and in the notification shade. This matters for use in church, where the phone stays in a pocket.
+
+### Service worker
+
+Audio is served straight from the network, so the worker does not intercept it. The worker keeps the static, fonts and image caches, the offline page fallback and the image prewarm, and it deletes the old video cache bucket when it activates.
 
 ---
 

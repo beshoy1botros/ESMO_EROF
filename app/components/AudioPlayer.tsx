@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface AudioPlayerProps {
-  src?: string;
+  /** رابط ملف التسجيل الصوتي */
+  src?: string | undefined;
+  /** اسم اللحن — بيظهر في المشغل وعلى شاشة القفل */
+  title?: string | undefined;
+  /** المرحلة والمستوى — بيظهر تحت الاسم وعلى شاشة القفل */
+  subtitle?: string | undefined;
 }
+
+/** مدة التقديم/التأخير عند الضغط على أزرار شاشة القفل (بالثواني) */
+const SKIP_SECONDS = 15;
 
 function formatTime(value: number) {
   if (!Number.isFinite(value)) return "0:00";
@@ -13,33 +21,149 @@ function formatTime(value: number) {
   return `${minutes}:${seconds}`;
 }
 
-export default function AudioPlayer({ src }: AudioPlayerProps) {
+export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
+  // إعادة الحالة لكل لحن جديد
   useEffect(() => {
     setIsPlaying(false);
     setDuration(0);
     setCurrentTime(0);
+    setError(null);
+    setAttempt(0);
   }, [src]);
 
-  const togglePlayback = () => {
+  const togglePlayback = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
-      void audio.play();
+      void audio.play().catch(() => {
+        setError("تعذّر تشغيل التسجيل الصوتي. جرّب تاني بعد التأكد من الاتصال.");
+      });
     } else {
       audio.pause();
     }
-  };
+  }, []);
+
+  const seekBy = useCallback((seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio || !Number.isFinite(audio.duration)) return;
+    const next = Math.min(
+      Math.max(audio.currentTime + seconds, 0),
+      audio.duration,
+    );
+    audio.currentTime = next;
+    setCurrentTime(next);
+  }, []);
+
+  // ====== Media Session: التشغيل والشاشة مقفولة ======
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+      return;
+    }
+    const session = navigator.mediaSession;
+
+    try {
+      session.metadata = new MediaMetadata({
+        title: title ?? "تسجيل صوتي",
+        artist: subtitle ?? "مكتبة الألحان",
+        album: "ESMO — ألحان الكنيسة القبطية",
+        artwork: [
+          { src: "/photos/icon-512.png", sizes: "512x512", type: "image/png" },
+        ],
+      });
+    } catch {
+      /* المتصفح مش داعم Metadata */
+    }
+
+    const setHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null,
+    ) => {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        /* الإجراء مش مدعوم في المتصفح ده */
+      }
+    };
+
+    setHandler("play", () => {
+      void audioRef.current?.play();
+    });
+    setHandler("pause", () => {
+      audioRef.current?.pause();
+    });
+    setHandler("seekbackward", (details) => {
+      seekBy(-(details.seekOffset ?? SKIP_SECONDS));
+    });
+    setHandler("seekforward", (details) => {
+      seekBy(details.seekOffset ?? SKIP_SECONDS);
+    });
+    setHandler("seekto", (details) => {
+      const audio = audioRef.current;
+      if (!audio || details.seekTime == null) return;
+      audio.currentTime = details.seekTime;
+      setCurrentTime(details.seekTime);
+    });
+
+    return () => {
+      setHandler("play", null);
+      setHandler("pause", null);
+      setHandler("seekbackward", null);
+      setHandler("seekforward", null);
+      setHandler("seekto", null);
+      try {
+        session.metadata = null;
+        session.playbackState = "none";
+      } catch {
+        /* تجاهل */
+      }
+    };
+  }, [title, subtitle, seekBy]);
+
+  // تحديث حالة التشغيل على شاشة القفل
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+      return;
+    }
+    try {
+      navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+    } catch {
+      /* تجاهل */
+    }
+  }, [isPlaying]);
+
+  // تحديث شريط التقدم على شاشة القفل
+  useEffect(() => {
+    if (
+      typeof navigator === "undefined" ||
+      !("mediaSession" in navigator) ||
+      typeof navigator.mediaSession.setPositionState !== "function"
+    ) {
+      return;
+    }
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        position: Math.min(Math.max(currentTime, 0), duration),
+        playbackRate: 1,
+      });
+    } catch {
+      /* تجاهل */
+    }
+  }, [currentTime, duration]);
 
   if (!src) {
     return (
       <section className="hymn-audio-player" aria-label="مشغل التسجيل الصوتي">
         <p className="hymn-audio-player__unavailable">
-          التسجيل الصوتي غير متاح حاليًا
+          التسجيل الصوتي للحن ده غير متاح حاليًا
         </p>
       </section>
     );
@@ -47,53 +171,93 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
 
   return (
     <section className="hymn-audio-player" aria-label="مشغل التسجيل الصوتي">
-      <audio
-        ref={audioRef}
-        preload="metadata"
-        src={src}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-        onTimeUpdate={(event) =>
-          setCurrentTime(event.currentTarget.currentTime)
-        }
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onEnded={() => {
-          setIsPlaying(false);
-          setCurrentTime(0);
-        }}
-      />
-      <div className="hymn-audio-player__controls">
-        <button
-          type="button"
-          className="hymn-audio-player__play"
-          onClick={togglePlayback}
-          aria-label={isPlaying ? "إيقاف التسجيل" : "تشغيل التسجيل"}
-        >
-          <span
-            className={`hymn-audio-player__play-icon ${isPlaying ? "is-pause" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-        <div className="hymn-audio-player__timeline">
-          <input
-            type="range"
-            min="0"
-            max={duration || 0}
-            step="0.1"
-            value={Math.min(currentTime, duration || 0)}
-            onChange={(event) => {
-              const nextTime = Number(event.target.value);
-              if (audioRef.current) audioRef.current.currentTime = nextTime;
-              setCurrentTime(nextTime);
-            }}
-            aria-label="موضع التسجيل الصوتي"
-          />
-          <div className="hymn-audio-player__times" aria-live="off">
-            <span>{formatTime(duration)}</span>
-            <span>{formatTime(currentTime)}</span>
-          </div>
+      {(title || subtitle) && (
+        <div className="hymn-audio-player__heading">
+          {title && <p className="hymn-audio-player__title">{title}</p>}
+          {subtitle && (
+            <p className="hymn-audio-player__subtitle">{subtitle}</p>
+          )}
         </div>
-      </div>
+      )}
+
+      {error ? (
+        <div className="hymn-audio-player__error" role="alert">
+          <p className="hymn-audio-player__error-text">{error}</p>
+          <button
+            type="button"
+            className="hymn-audio-player__retry"
+            onClick={() => {
+              setError(null);
+              setCurrentTime(0);
+              setDuration(0);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      ) : (
+        <>
+          <audio
+            key={attempt}
+            ref={audioRef}
+            preload="metadata"
+            src={src}
+            onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+            onDurationChange={(event) =>
+              setDuration(event.currentTarget.duration)
+            }
+            onTimeUpdate={(event) =>
+              setCurrentTime(event.currentTarget.currentTime)
+            }
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => {
+              setIsPlaying(false);
+              setCurrentTime(0);
+            }}
+            onError={() => {
+              setIsPlaying(false);
+              setError(
+                "التسجيل الصوتي مش موجود أو مش بيتحمّل. اتأكد من الاتصال بالإنترنت أو جرّب تاني بعد شوية.",
+              );
+            }}
+          />
+          <div className="hymn-audio-player__controls">
+            <button
+              type="button"
+              className="hymn-audio-player__play"
+              onClick={togglePlayback}
+              aria-label={isPlaying ? "إيقاف التسجيل" : "تشغيل التسجيل"}
+              aria-pressed={isPlaying}
+            >
+              <span
+                className={`hymn-audio-player__play-icon ${isPlaying ? "is-pause" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+            <div className="hymn-audio-player__timeline">
+              <input
+                type="range"
+                min="0"
+                max={duration || 0}
+                step="0.1"
+                value={Math.min(currentTime, duration || 0)}
+                onChange={(event) => {
+                  const nextTime = Number(event.target.value);
+                  if (audioRef.current) audioRef.current.currentTime = nextTime;
+                  setCurrentTime(nextTime);
+                }}
+                aria-label="موضع التسجيل الصوتي"
+              />
+              <div className="hymn-audio-player__times" aria-live="off">
+                <span>{formatTime(duration)}</span>
+                <span>{formatTime(currentTime)}</span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }
