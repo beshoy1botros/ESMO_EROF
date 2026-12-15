@@ -12,7 +12,7 @@
  * 7. TypeScript Types كاملة       → أمان النوع على كل الدوال
  * 8. MessageChannel مع Timeout    → منع تسرب الذاكرة في انتظار الردود
  * 9. Structured Logging           → سجل موحد لتسهيل التصحيح
- * 10. Background Fetch API        → بدء تحميل الفيديوهات الكبيرة في الخلفية
+ * 10. تحميل مسبق للصور            → تسخين صور الهزات عبر الـ SW
  */
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -21,11 +21,10 @@ export interface CacheSizeReport {
   /** يُرسَم من خدمة SW عند الإجابة على GET_CACHE_SIZE */
   type?:    "CACHE_SIZE";
   static:   string;
-  video:    string;
   image:    string;
   font:     string;
   total:    string;
-  rawBytes: { static: number; video: number; image: number; font: number };
+  rawBytes: { static: number; image: number; font: number };
 }
 
 export interface SWUpdateEvent {
@@ -38,13 +37,6 @@ export type SWUpdateCallback = (event: SWUpdateEvent) => void;
 
 export interface PrewarmOptions {
   priority?: "normal" | "high";
-  /**
-   * Background Fetch API — للفيديوهات الكبيرة جداً (تعمل حتى مع إغلاق التبويب)
-   */
-  useBackgroundFetch?: boolean;
-  backgroundFetchId?: string;
-  backgroundFetchTitle?: string;
-  backgroundFetchTotal?: number;
 }
 
 export interface RegistrationOptions {
@@ -266,38 +258,24 @@ export function activateWaitingSW(): void {
   postMessage({ type: "SKIP_WAITING" });
 }
 
-// ─── تسخين الفيديوهات ─────────────────────────────────────────────────────────
+// ─── تسخين الصور ──────────────────────────────────────────────────────────────
 
 /**
- * ✅ تحميل مسبق للفيديوهات بخيارات متقدمة
+ * ✅ تحميل مسبق لصور الهزات (الصور بس — مفيش فيديو في التطبيق)
  */
-export function prewarmVideos(
+export function prewarmImages(
   urls:    string[],
   options: PrewarmOptions = {}
 ): void {
   if (!Array.isArray(urls) || !urls.length) return;
 
   const unique = [...new Set(urls.filter(Boolean))];
-  const { priority = "normal", useBackgroundFetch = false } = options;
+  const { priority = "normal" } = options;
 
   const hasSW = Boolean(navigator.serviceWorker?.controller);
 
   if (hasSW) {
-    // ✅ استخدام Background Fetch للفيديوهات الكبيرة جداً
-    if (useBackgroundFetch && options.backgroundFetchId) {
-      postMessage({
-        type:    "BACKGROUND_FETCH",
-        fetchId: options.backgroundFetchId,
-        urls:    unique,
-        options: {
-          title:         options.backgroundFetchTitle ?? "تحميل فيديو",
-          downloadTotal: options.backgroundFetchTotal ?? 0,
-        },
-      });
-      return;
-    }
-
-    const msgType = priority === "high" ? "PREWARM_VIDEOS_PRIORITY" : "PREWARM_VIDEOS";
+    const msgType = priority === "high" ? "PREWARM_IMAGES_PRIORITY" : "PREWARM_IMAGES";
     postMessage({ type: msgType, urls: unique });
 
     // إضافة تلميحات للمتصفح
@@ -306,7 +284,7 @@ export function prewarmVideos(
       try {
         if (document.head.querySelector(`link[href="${href}"]`)) return;
         const link = Object.assign(document.createElement("link"), {
-          rel, as: "video", href,
+          rel, as: "image", href,
         });
         document.head.appendChild(link);
       } catch { /* تجاهل */ }
@@ -320,8 +298,8 @@ export function prewarmVideos(
 }
 
 /** تحميل مسبق بأولوية عالية (اختصار) */
-export function prewarmVideosPriority(urls: string[]): void {
-  prewarmVideos(urls, { priority: "high" });
+export function prewarmImagesPriority(urls: string[]): void {
+  prewarmImages(urls, { priority: "high" });
 }
 
 /** ✅ Fallback متوازي عند غياب Service Worker */
@@ -339,11 +317,11 @@ async function prewarmFallback(urls: string[]): Promise<void> {
 // ─── إدارة الكاش ──────────────────────────────────────────────────────────────
 
 /**
- * ✅ حذف فيديو محدد من الكاش
+ * ✅ حذف صورة محددة من الكاش
  */
-export function evictVideo(url: string): void {
+export function evictImage(url: string): void {
   if (!url) return;
-  postMessage({ type: "EVICT_VIDEO", url });
+  postMessage({ type: "EVICT_IMAGE", url });
 }
 
 /**

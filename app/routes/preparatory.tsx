@@ -3,12 +3,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import LazyVideo from "../components/LazyVideo";
 import AudioPlayer from "../components/AudioPlayer";
 import "../styles/melodies.css";
 import "../styles/mobile-improvements.css";
-import { prewarmVideos } from "../utils/swClient";
-import { CLOUDFLARE_VIDEO_BASE_URL } from "../utils/cloudflare";
+import { prewarmImages } from "../utils/swClient";
+import { getPreparatoryAudioUrl } from "../utils/audioConfig";
 import {
   preparatoryData,
   type PreparatoryItem,
@@ -31,8 +30,6 @@ type SavedHymnContext = {
   stage: string;
   id: string;
 };
-
-const PLACEHOLDER_AUDIO_URL = "https://cdn.example.com/melodies/placeholder.mp3";
 
 function toArabicNumerals(text: string): string {
   const western = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -79,7 +76,6 @@ const copticStyles = `
 interface Video {
   id: string;
   title: string;
-  url: string;
   copticArabic: string;
   copticcoptic: string;
   arabicTranslation: string;
@@ -93,13 +89,11 @@ type ViewMode = "videos" | "rites";
 
 // --- المراحل المتاحة ---
 const STAGES = [
-  { key: "حضانة", label: "حضانة" },
-  { key: "اولي وتانيه وثالثة", label: "أولى وثانية وثالثة" },
-  { key: "رابعة وخامسة وسادسة", label: "رابعة وخامسة وسادسة" },
-  { key: "اعدادي وثانوي", label: "إعدادي وثانوي" },
+  { key: "حضانة", label: "حضانة", slug: "hadana" },
+  { key: "اولي وتانيه وثالثة", label: "أولى وثانية وثالثة", slug: "owla-tania-talta" },
+  { key: "رابعة وخامسة وسادسة", label: "رابعة وخامسة وسادسة", slug: "rabaa-khamsa-satta" },
+  { key: "اعدادي وثانوي", label: "إعدادي وثانوي", slug: "edadi-thanawi" },
 ];
-
-const BASE_URL = CLOUDFLARE_VIDEO_BASE_URL;
 
 // --- بيانات الفيديوهات ---
 const preparatoryVideos: StageVideos = {
@@ -107,7 +101,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "k1",
       title: "لحن أجيوس السنوي",
-      url: `${BASE_URL}/Hadana-1-4.mp4`,
       copticArabic:
         "أجيوس أوثيؤس أجيوس إسشيروس أجيوس أثاناطوس أو إكبارثينو جيننيتيس إليسون إيماس \n\nأجيوس أوثيؤس أجيوس إسشيروس أجيوس أثاناطوس أو إسطافروتيس ديماس إليسون إيماس\n\nأجيوس أوثيؤس أجيوس إسشيروس أجيوس أثاناطوس أو أناسطاس إكطون نيكرون كى أنيلثون إسطوس أورانوس إليسون إيماس \n\nذوكساباتري كى إيو كى أجيو بنفماتي كى نين كى آ إى كى إسطوس إى أوناس طون إى أونون أمين . أجيا إترياس إليسون إيماس ",
       copticcoptic:
@@ -118,7 +111,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "k2",
       title: "ذكصولوجية العذراء عشية بالنغمة السنوي (إيرى إبصول سيل إمماريام)",
-      url: `${BASE_URL}/T_Hadana-2.mp4`,
       copticArabic:
         "إري إبسول سيل إم ماريام : خين ني فيؤوي إتصا إبشوي : صا أووينام إمبيس مينريت :إس طوبه إمموف إ إهري إجون\n\nكاطا إفريتي إطاف جوس :إنجيه دافيد خين بي بسالموس : جيه أس أوهي إراتس إنجيه تي أوورو :صا أووينام إمموك إب أوورو\n\nسولومون مووتي إروس :خين بي جو إنتيه ني جو :جيه طاسوني أووه طا إشفيري :طا بوليس إممي ييروساليم\n\nأفتي ميني غار إروس :خين هان ميش إنران إفتشوسي جيه أمي إفول خين بيكيبوس : أو ثي إتسوتب إن أروماطا\n\nشيري ني أو تي بارثينوس : تي أوورو إممي إن أليثيني : شيري إبشووشوو إنتيه بين جينوس : أري إجفو نان إن إممانوئيل\n\nتين تيهو أري بين ميفي : أوتي بروستاتيس إتينهوت : ناهرين بين تشويس إيسوس بي خريستوس : إنتيف كا نين نوفي نان إيفول",
       copticcoptic:
@@ -130,7 +122,6 @@ const preparatoryVideos: StageVideos = {
       id: "k3",
       title:
         "مرد إنجيل الأحد الأول والثاني لشهر كيهك (تين تي نيمبي + إثفي فاي تين تي أوؤوني)",
-      url: `${BASE_URL}/Hadana-2-1.mp4`,
       copticArabic:
         " تين تي ني إمبي شيري تيسموس : نيم غابرييل بي آنجيلوس : جي شيري كي خاريتو : ميني أوكيريوس ميتاسو \n\nإثفي فاي تين تي أوؤوني : هوس ثيئوطوكوس إنسيو نيفين : ماتي هو إيه ابتشويس إي إهري إيجون : إنتيف كانين نوفي نان إيفول.",
       copticcoptic:
@@ -143,7 +134,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "p1",
       title: "ني شيروبيم (قبطي)",
-      url: `${BASE_URL}/Owla_Tania-1-4.mp4`,
       copticArabic:
         "ني شيروبيم سى أوأوشت : إمموك نيم ني سيرافيم سى تي أوأوو ناك : إفؤش إيفول إفجو إمموس : جى أجيوس أجيوس أجيوس كيريوس صاباؤوت : بلى ريس او أورانوس كى إيجي تيس أجياس سوذوكسيس",
       copticcoptic:
@@ -155,7 +145,6 @@ const preparatoryVideos: StageVideos = {
       id: "p2",
       title:
         "مرد إنجيل الأحد الثالث والرابع (تين تشيسي اممو + اثفي فاي تين + جى افسمارؤوت)",
-      url: `${BASE_URL}/Owla_Tania-1-3.mp4`,
       copticArabic:
         "تين تشيسى إممو خين أوو إم إبشا : نيم إليصابيت تى سينجينيس : جـى إتسماروؤوت إنثو خين نى هيومى : إف إسماروؤوت إنـجـى إب أوطاه إنتى تى نيـجـى \n\n اثفي فاي تين تي أوؤونى : هوس ثيئوطوكوس انسيو نيفين : ماتي هو ايه ابتشويس اى اهري ايجون : انتيف كانين نوفي نان ايفول \n\n جى افسمارؤوت انجى افيوت نيم ابشيري : نيم بي بنفما اثؤواب : تى ترياس اتجيك ايفول : تين اوؤشت امmوس تين تي أو أوناس",
       copticcoptic:
@@ -166,7 +155,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "p3",
       title: "اخر ربعين في مقدمة الذكصولوجيات الكيهكي بالطريقه السريعة",
-      url: `${BASE_URL}/Hadana-1-1.mp4`,
       copticArabic:
         "شيرى نى أوتى بارثينوس: تى أورو إممى إن آليثينى: شيرى إبشوشو إنتى بين جينوس: آرى إجفونان إن إممانوئيل\n\nتينتى هو آرى بين ميفئى: أوتى إبروس تاتيس إيتين هوت: ناهرين بين تشويس إيسوس بخرستوس: إنتيف كانين نوفى نان إيفول",
       copticcoptic:
@@ -179,7 +167,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "s1",
       title: "أوشية المسافرين (قبطي + عربي)",
-      url: `${BASE_URL}/T_Rabaa-1.mp4`,
       copticArabic:
         "طوبه إيجين نينيوتى نيم نين إسنيو إيطاف شى إى إبشيممو يى نى إثميفئى إيشى خين ماى نيفين سوتون نومويت تيرو إيتى إيفول هيتين إفيوم يى نى ياروؤو يى نيليمنى يى نيمويت إمموش يى إفئيرى إمبو جينموشى إن ريتى نيفين هينا إنتى بى إخرستوس بيننوتى تاسطوؤو إى نيئتى نؤو إم ما إن شوبى خين أو هيرينى إنتيف كانين نوفى نان إيفول.",
       copticcoptic:
@@ -190,7 +177,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "s2",
       title: "ذكصولوجية شهر كيهك كي غار (كاملة)",
-      url: `${BASE_URL}/Talta_Rabaa-1-1.mp4`,
       copticArabic:
         "كيه غار أيشان صاجي إثفيتي : أوبي هارما إن شيرووبيميكون : بالاس ناخيسي أن إينيه : تين إيرماكاريزين إممو \n\n جيه أوندوس غارتي نا شيني : شا ني أفليوو إنتيه إبئى إن دافيد : إنطاتشني إنؤو إسمي إيفول هيتوتف : إثري صاجي إمبيه طايو \n\n جيه أه إفنوتي أوهي إيراتف خين ني ثوش إنتيه تي يوذيآه : أفتي إنتيف إسمي خين أوثيليل : أه إتفيلي إن يوذا شوبف إيروس \n\n إتفيلي إن يوذا تي تي بارثينوس : ثي إيطاس ميسي إمبين صوتير : أووه أون مين إنصا إثريه ماسف : أسؤهي إسؤى إمبارثينوس \n\n إيفول غارهيتين تي فوني : إنتيه غاربييل بي أنجيلوس : تين تي نيه إمبي شيريه تيزموس : أوتي ثيؤطوكوس ماريا \n\n شيري ني إيفول هيتين إفنوتي : شيري ني إيفول هيتين غابرييل : شيري ني إيفول هيطوتين : جي شيري ني تين تشيسي إممو \n\n بي أنجيلوس إثؤواب غابرييل : أفهي شين نوفي إنتي بارثينوس : مين إنصا بي أسبازموس : أفطاجرو إمموس خين بيف صاجي \n\n جي إمبير إيرهوتي ماريام : أري جيمي غار إن أو إهموت : خاتين إفنوتي هيبي غار تيرا إيرفوكي : أووه إنتي ميسي إن أو شيري \n\n إف إيه تي ناف إنجي إبتشويس إفنوتي : إمبي إثرنوس إنتي دافيد بيف يوت : إفنا إيه أورو إيجين إبئى إن ياكوب : شا إينيه إنتي بي إينيه \n\n إثفيه فاي تين تي أوأوو ني : هوس ثيؤطوكوس إنسيو نيفين : ماتيهو إي إبتشويس إإهري إيجون : إنتيف كانين نوفي نان إيفول \n\n شيري ني أو تي بارثينوس  : تي أوورو إممي إن أليثيني  : شيري إبشوشو إنتي بين جينوس  : أري إجفو نان إن إممانوئيل \n\n تين تيهو أري بين ميفئي  : أوتي بروستاتيس إتينهوت  : ناهرين بين تشويس إيسوس بي خريستوس  : إنتيف كا نين نوفي نان إيفول",
       copticcoptic:
@@ -202,7 +188,6 @@ const preparatoryVideos: StageVideos = {
       id: "s3",
       title:
         "هيتنيات شهر كيهك كاملة (للملاك غبريال المبشر + يوحنا المعمدان نسيب عمانوئيل + زكريا الكاهن واليصابات + يواقيم وحنه)",
-      url: `${BASE_URL}/Khamsa_Satta-1-4.mp4`,
       copticArabic:
         "هيتين ني إبريسفيا إنتي بي أرشي آنجيليوس إثؤواب غابرييل بي فاي شينوفي إبتشويس ...\n\nهيتين ني إبريسفيا إنتي بي سينجينيس إن إممانوئيل يوأنس إبشيري إن زخارياس إبتشويس ...\n\nهيتين ني إفشي إنتي بي أوويب زخارياس نيم تيف إسهيمي إليصابيت إبتشويس ...\n\nهيتين ني إفشي إنتي ني خيللوي إت اسماروؤوت يواكيم نيم آنَّا إبتشويس ...",
       copticcoptic:
@@ -215,7 +200,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "hs1",
       title: "لحن طاي شوري",
-      url: `${BASE_URL}/Talta_Rabaa-2-2.mp4`,
       copticArabic:
         "طاى شورى إن نوب إن كاثاروس إت فاى خا بى أروماطا إت خين نين ﭼيج إن آآرون بى أوويب إفطالى أو إستوى نوفى إى إبشوى إيجين بى ما إن إرشوؤوشى",
       copticcoptic:
@@ -227,7 +211,6 @@ const preparatoryVideos: StageVideos = {
     {
       id: "hs2",
       title: "ابصالية الهوس الثاني كاملة لشهر كيهك",
-      url: `${BASE_URL}/Middle-1-4.mp4`,
       copticArabic:
         "أباهيت نيم بالاس : هوس إتي إترياس : أجيا إترياس  : إليسون إيماس.\n\nفون نيفين سيهوس ناك : أووه سي إرفوك ناك : أجيا إترياس : إليسون إيماس.\n\nجي غار إنثوك بينوتي : بين سوتير أووه بي نيشتي : أجيا إترياس : إليسون إيماس.\n\nذيس بوذي كيريون : أفئي أفسوتي إممون : أجيا إترياس : إليسون إيماس.\n\nإثفي نيك هاب إممي : ماإتسافوي إنيك ميثمي : أجيا إترياس : إليسون إيماس.\n\nذي أوش بي بيك ناي : جيم بين شيني خين بيك أوجاي : أجيا إترياس : إليسون إيماس.\n\nيس هيبي أنوك : إي إفوت هاروك : أجيا إترياس : إليسون إيماس.\n\nثوك تي تي جوم نيم بي أوؤو : أو بي أورو إنتى إب أوؤو : أجيا إترياس : إليسون إيماس.\n\nإيسوس بي تين هيلبيس : خين نين إثليبسيس : أجيا إترياس : إليسون إيماس.\n\nإك إسماروؤوت إيوس ثيؤس : ناهمين خين ني بي رازموس : أجيا إترياس : إليسون إيماس.\n\nلاؤس نيفين سيهوس ناك : أو إبؤرو بخرستوس : أجيا إترياس : إليسون إيماس.\n\nموي نان إنتيك هيريني : ماطالتشو إن نين شوني : أجيا إترياس : إليسون إيماس.\n\nإنثوك أو ريف شينهيت : أووه إن نا إيت : أجيا إترياس : إليسون إيماس.\n\nإك إسماروؤوت إنثوك : تين هوس ناك إسمو إيروك : أجيا إترياس : إليسون إيماس.\n\nأونيشتي إنطا إفمي : بي ريفتي هاب إممي : أجيا إترياس : إليسون إيماس.\n\nبيك ران إت إسماروؤوت : أو بي لوغوس إنطا إفمي : أجيا إترياس : إليسون إيماس.\n\nرويس إيرون  : خين تيك ميت أغاثوس : أجيا إترياس: إليسون إيماس.\n\nسوتيم اي ني ارنوفي : خين نو أنانكي : أجيا إترياس : إليسون إيماس.\n\nطا إبسيشي نيم بانوس : أو لو إ أورانوس : أجيا إترياس : إليسون إيماس.\n\nإيوس ثيؤس بين نوتي : موي نان إن أوسوتي : أجيا إترياس : إليسون إيماس.\n\nإفنوتي بي نا إيت : بي ريف أوأو إن هيت : أجيا إترياس : إليسون إيماس.\n\nإكؤواب إكؤواب إكؤواب : إبشيري إم في إثؤواب : أجيا إترياس : إليسون إيماس.\n\nإبسيشي إنين يوتي : ما إمتون نوؤو أو بي ريف سوتي : أجيا إترياس : إليسون إيماس.\n\nأوبين نيب أري بين ميفئي : خين تيك ميت أورو إن نا نيفيؤوي : أجيا إترياس : إليسون إيماس.",
       copticcoptic:
@@ -239,7 +222,6 @@ const preparatoryVideos: StageVideos = {
       id: "hs3",
       title:
         "مرد الابركسيس الأحد الأول (شيري غابرييل بي نيشتي ان ارشي انجيلوس) ",
-      url: `${BASE_URL}/Phigh-3.mp4`,
       copticArabic:
         "شيرى غابرييل : بى نيشتى إن أرشى أنجيلوس : شيرى فى إيطاف هى شينوفى : إم ماريا تى بارثينوس .",
       copticcoptic:
@@ -302,20 +284,9 @@ export default function PreparatoryPage() {
   const [showControlsPanel, setShowControlsPanel] = useState(false);
   const [showLanguageBar, setShowLanguageBar] = useState(true);
 
-  // حالات مودال الفيديو
-  const [showVideoInModal, setShowVideoInModal] = useState(false);
-  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
-  const [videoTime, setVideoTime] = useState<Record<string, number>>({});
   const [expandedIndices, setExpandedIndices] = useState<
     Record<number, boolean>
   >({});
-
-  // ====== حالة تحريك الفيديو ======
-  const [videoPosition, setVideoPosition] = useState({ x: 24, y: 24 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [, setWasJustDragging] = useState(false);
 
   // ====== Ref للإغلاق الذكي عند النقر خارج القائمة ======
   const controlsPanelRef = useRef<HTMLDivElement>(null);
@@ -424,8 +395,8 @@ export default function PreparatoryPage() {
     ].filter(Boolean).length;
   }, [fullscreenLyrics]);
 
-  // ====== useEffect لتحميل الفيديوهات وصور الهزات مسبقاً ======
-  // يتم التحميل عند اختيار مرحلة
+  // ====== useEffect لتحميل صور الهزات مسبقاً ======
+  // التسجيلات الصوتية بتيجي من الشبكة وقت التشغيل، فمفيش تحميل مسبق ليها
   useEffect(() => {
     if (!selectedStage) return;
 
@@ -433,7 +404,6 @@ export default function PreparatoryPage() {
     const videos = preparatoryVideos[selectedStage] || [];
 
     videos.forEach((v) => {
-      if (v.url) allUrlsToPrewarm.push(v.url);
       if (v.hazzatImage) allUrlsToPrewarm.push(v.hazzatImage);
       if (v.hazzatImage2) allUrlsToPrewarm.push(v.hazzatImage2);
       if (v.hazzatImage3) allUrlsToPrewarm.push(v.hazzatImage3);
@@ -451,7 +421,7 @@ export default function PreparatoryPage() {
           { selectedStage },
         );
         newUrls.forEach((url) => lastPrewarmedUrls.current.add(url));
-        prewarmVideos(newUrls);
+        prewarmImages(newUrls);
       }
     }
   }, [selectedStage]);
@@ -484,9 +454,6 @@ export default function PreparatoryPage() {
 
   const closeLyricsModal = useCallback(() => {
     setFullscreenLyrics(null);
-    setShowVideoInModal(false);
-    setIsMinimized(false);
-    setIsVideoPlaying(false);
     setShowControlsPanel(false);
     clearSessionState(STORAGE_KEYS.hymn);
     clearSessionState(STORAGE_KEYS.lyricsScroll);
@@ -520,77 +487,19 @@ export default function PreparatoryPage() {
   const disabledColumns = useMemo(() => 3 - visibleColumns, [visibleColumns]);
   const maxFontSize = 20 + disabledColumns * 2;
 
-  // ====== دوال تحريك الفيديو ======
-  const handleDragStart = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!("touches" in e)) e.preventDefault();
-    e.stopPropagation();
-    const clientX =
-      "touches" in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY =
-      "touches" in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-    setDragOffset({
-      x: clientX - videoPosition.x,
-      y: clientY - videoPosition.y,
-    });
-    setIsDragging(true);
-  };
-
-  const handleDragMove = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isDragging) return;
-    if (!("touches" in e)) e.preventDefault();
-    e.stopPropagation();
-    const clientX =
-      "touches" in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY =
-      "touches" in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-    const newX = clientX - dragOffset.x;
-    const newY = clientY - dragOffset.y;
-    const videoWidth = isMinimized
-      ? 64
-      : Math.min(window.innerWidth * 0.85, 320);
-    const videoHeight = isMinimized ? 64 : 180;
-    const padding = 10;
-    setVideoPosition({
-      x: Math.max(
-        padding,
-        Math.min(newX, window.innerWidth - videoWidth - padding),
-      ),
-      y: Math.max(
-        padding,
-        Math.min(newY, window.innerHeight - videoHeight - padding),
-      ),
-    });
-  };
-
-  const handleDragEnd = () => {
-    if (isDragging) {
-      setWasJustDragging(true);
-      setTimeout(() => setWasJustDragging(false), 100);
-    }
-    setIsDragging(false);
-  };
-
-  const handleExpandVideo = () => {
-    if (!isMinimized || isDragging) return;
-    const videoWidth = Math.min(window.innerWidth * 0.85, 320);
-    const videoHeight = 180;
-    const padding = 10;
-    const newX = Math.min(
-      videoPosition.x,
-      window.innerWidth - videoWidth - padding,
-    );
-    const newY = Math.min(
-      videoPosition.y,
-      window.innerHeight - videoHeight - padding,
-    );
-    if (newX !== videoPosition.x || newY !== videoPosition.y)
-      setVideoPosition({ x: newX, y: newY });
-    setIsMinimized(false);
-  };
-
   useEffect(() => {
     setFontSize((prev) => Math.min(Math.max(prev, 10), maxFontSize));
   }, [maxFontSize]);
+
+  // ====== رابط التسجيل الصوتي للحن المفتوح ======
+  const fullscreenAudioUrl = useMemo(() => {
+    if (!fullscreenLyrics || !selectedStage) return undefined;
+    const stage = STAGES.find((item) => item.key === selectedStage);
+    const list = preparatoryVideos[selectedStage] ?? [];
+    const index = list.findIndex((item) => item.id === fullscreenLyrics.id);
+    if (!stage || index < 0) return undefined;
+    return getPreparatoryAudioUrl(stage.slug, index + 1);
+  }, [fullscreenLyrics, selectedStage]);
 
   const showRiteToggle =
     selectedStage === "رابعة وخامسة وسادسة" ||
@@ -644,7 +553,7 @@ export default function PreparatoryPage() {
                         : "text-gray-400 hover:text-white"
                     }`}
                   >
-                    فيديوهات الألحان
+                    ألحان المرحلة
                   </button>
                   <button
                     onClick={() => setViewMode("rites")}
@@ -996,24 +905,6 @@ export default function PreparatoryPage() {
               </div>
               {/* نهاية حاوية الترس */}
 
-              {/* زر تشغيل الفيديو المدمج */}
-              {showVideoInModal && fullscreenLyrics && fullscreenLyrics.url && (
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setShowVideoInModal((prev) => !prev)}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                      showVideoInModal
-                        ? "bg-red-600/20 border-red-500/50 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.2)]"
-                        : "bg-blue-600/20 border-blue-500/50 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.2)]"
-                    } border active:scale-90`}
-                    title={showVideoInModal ? "إخفاء الفيديو" : "تشغيل اللحن"}
-                  >
-                    <span className="text-base">
-                      {showVideoInModal ? "✕" : "▶️"}
-                    </span>
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="hymn-modal-heading">
@@ -1072,164 +963,6 @@ export default function PreparatoryPage() {
             >
               <div className="w-full max-w-7xl mx-auto">
                 <AnimatePresence mode="popLayout">
-                  {showVideoInModal && fullscreenLyrics && fullscreenLyrics.url && (
-                    <motion.div
-                      layout
-                      initial={{ opacity: 0, scale: 0.5 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{
-                        opacity: 0,
-                        scale: 0.5,
-                        transition: { duration: 0.2 },
-                      }}
-                      transition={{
-                        type: "spring",
-                        damping: 30,
-                        stiffness: 150,
-                      }}
-                      className={`fixed z-[60] shadow-2xl ${
-                        isMinimized
-                          ? "w-16 h-16 rounded-full cursor-pointer overflow-hidden border-2 border-blue-500 hover:scale-110 transition-all duration-300"
-                          : "w-[70vw] max-w-[320px] md:max-w-[400px]"
-                      } ${
-                        isMinimized
-                          ? isVideoPlaying
-                            ? "animate-video-pulse-active"
-                            : "animate-video-pulse-paused"
-                          : ""
-                      }`}
-                      style={{
-                        left: videoPosition.x,
-                        top: videoPosition.y,
-                        transition: isDragging ? "none" : "all 0.3s ease",
-                        cursor: isDragging
-                          ? "grabbing"
-                          : isMinimized
-                            ? "pointer"
-                            : "grab",
-                      }}
-                      onMouseDown={handleDragStart}
-                      onMouseMove={handleDragMove}
-                      onMouseUp={handleDragEnd}
-                      onMouseLeave={handleDragEnd}
-                      onTouchStart={handleDragStart}
-                      onTouchMove={handleDragMove}
-                      onTouchEnd={handleDragEnd}
-                      onClick={handleExpandVideo}
-                      onTap={handleExpandVideo}
-                    >
-                      <div
-                        className={`relative rounded-2xl overflow-hidden border border-blue-500/30 bg-black shadow-[0_0_30px_rgba(0,0,0,0.5)] group ${
-                          isMinimized ? "aspect-square" : "aspect-video"
-                        }`}
-                      >
-                        {!isMinimized && (
-                          <div
-                            className={`absolute top-2 right-2 z-20 opacity-50 hover:opacity-80 transition-opacity cursor-move ${
-                              isDragging ? "opacity-80" : ""
-                            }`}
-                            title="اسحب لتحريك الفيديو"
-                          >
-                            <svg
-                              className="w-5 h-5 text-white/70"
-                              fill="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
-                            </svg>
-                          </div>
-                        )}
-                        <div
-                          className={`w-full h-full ${
-                            isMinimized
-                              ? "absolute opacity-0 pointer-events-none"
-                              : "block"
-                          }`}
-                        >
-                          <LazyVideo
-                            key={fullscreenLyrics.id}
-                            src={fullscreenLyrics.url}
-                            title={fullscreenLyrics.title}
-                            startTime={videoTime[fullscreenLyrics.id] || 0}
-                            onTimeUpdate={(time) =>
-                              setVideoTime((prev) => ({
-                                ...prev,
-                                [fullscreenLyrics.id]: time,
-                              }))
-                            }
-                            onPlayChange={setIsVideoPlaying}
-                          />
-                        </div>
-
-                        {!isMinimized ? (
-                          <div className="absolute top-2 left-2 flex gap-2 z-10">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setIsMinimized(true);
-                              }}
-                              className="w-10 h-10 md:w-8 md:h-8 rounded-full bg-blue-600/80 md:bg-blue-600/60 backdrop-blur-md flex items-center justify-center text-white border border-white/20 hover:bg-blue-600/80 transition-colors"
-                              title="تصغير"
-                            >
-                              <svg
-                                className="w-5 h-5 md:w-4 md:h-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                                />
-                              </svg>
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowVideoInModal(false);
-                              }}
-                              className="w-10 h-10 md:w-8 md:h-8 rounded-full bg-red-600/80 md:bg-red-600/60 backdrop-blur-md flex items-center justify-center text-white border border-white/20 hover:bg-red-600/80 transition-colors"
-                              title="إغلاق"
-                            >
-                              <svg
-                                className="w-5 h-5 md:w-4 md:h-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M6 18L18 6M6 6l12 12"
-                                />
-                              </svg>
-                            </button>
-                          </div>
-                        ) : (
-                          <div
-                            className={`w-full h-full flex items-center justify-center transition-colors duration-300 ${
-                              isVideoPlaying
-                                ? "bg-blue-600/30"
-                                : "bg-gray-800/80 grayscale"
-                            }`}
-                          >
-                            <span
-                              className={`text-2xl transition-transform duration-300 ${
-                                isVideoPlaying
-                                  ? "scale-110"
-                                  : "scale-90 opacity-50"
-                              }`}
-                            >
-                              {isVideoPlaying ? "🎶" : "▶️"}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
                 </AnimatePresence>
 
                 {(() => {
@@ -1514,7 +1247,11 @@ export default function PreparatoryPage() {
                   </div>
                 )}
 
-                <AudioPlayer src={PLACEHOLDER_AUDIO_URL} />
+                <AudioPlayer
+                  src={fullscreenAudioUrl}
+                  title={fullscreenLyrics.title}
+                  subtitle={selectedStage || "المنهج التمهيدي"}
+                />
               </div>
             </div>
           </div>

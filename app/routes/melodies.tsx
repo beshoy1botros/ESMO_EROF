@@ -3,21 +3,17 @@ import { motion, AnimatePresence } from "framer-motion";
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import LazyVideo from "../components/LazyVideo";
 import AudioPlayer from "../components/AudioPlayer";
 import {
   getLevelsForStage,
   mapArabicToEnglishLevel,
 } from "../utils/stageUtils";
-import {
-  StageKey,
-  loadStageVideos,
-  stageVideoUrls,
-} from "../data/melodiesData";
+import { StageKey, loadStageVideos } from "../data/melodiesData";
 import type { Video, LevelVideos } from "../data/melodiesData";
 import "../styles/melodies.css";
 import "../styles/mobile-improvements.css";
-import { prewarmVideos } from "../utils/swClient";
+import { prewarmImages } from "../utils/swClient";
+import { getMelodyAudioUrl } from "../utils/audioConfig";
 import {
   clearSessionState,
   loadSessionState,
@@ -41,26 +37,25 @@ type SavedHymnContext = {
 
 // --- 3. الدوال المساعدة ---
 
-function getVideoUrl(
+/**
+ * رابط التسجيل الصوتي للحن.
+ * نفس الترتيب القديم: المرحلة + المستوى + رقم اللحن جوه المستوى.
+ * النمط: melodies/<stage>/<level>/<number>.mp3 (شوف app/utils/audioConfig.ts)
+ */
+function getMelodyAudioSrc(
   video: Video,
   stage: StageKey,
   stageData: LevelVideos,
   level: string,
 ): string | undefined {
   const englishLevel = mapArabicToEnglishLevel(level);
-  if (!englishLevel) return undefined;
-
-  const stageUrls = stageVideoUrls[stage];
-  if (!stageUrls || !(englishLevel in stageUrls)) return undefined;
-
-  const urls = stageUrls[englishLevel as keyof typeof stageUrls];
-  if (!urls) return undefined;
-
   const levelVideos = stageData[englishLevel];
   if (!levelVideos) return undefined;
 
   const index = levelVideos.findIndex((v) => v.id === video.id);
-  return urls[index] || undefined;
+  if (index < 0) return undefined;
+
+  return getMelodyAudioUrl(stage, englishLevel, index + 1);
 }
 
 function getVideos(stageData: LevelVideos | null, levelLabel: string): Video[] {
@@ -83,8 +78,6 @@ function getHazzatImages(video: Video): string[] {
     video.hazzatImage١٠,
   ].filter((src): src is string => Boolean(src));
 }
-
-const PLACEHOLDER_AUDIO_URL = "https://cdn.example.com/melodies/placeholder.mp3";
 
 // --- 4. أيقونة الترس (Gear Icon SVG Component) - تصميم احترافي ---
 
@@ -138,20 +131,9 @@ export default function MelodiesPage() {
   const [fontSize, setFontSize] = useState(12);
 
   const [isHazzatZoomed, setIsHazzatZoomed] = useState(false);
-  const [showVideoInModal, setShowVideoInModal] = useState(false);
-  const [videoTime, setVideoTime] = useState<Record<string, number>>({});
 
   const [showControlsPanel, setShowControlsPanel] = useState(false);
   const [showLanguageBar, setShowLanguageBar] = useState(true);
-  const [isMinimized, setIsMinimized] = useState(false);
-  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
-
-  // ====== حالة تحريك الفيديو ======
-  const [videoPosition, setVideoPosition] = useState({ x: 24, y: 24 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [, setWasJustDragging] = useState(false);
-
   // ====== Ref للإغلاق الذكي عند النقر خارج القائمة ======
   const controlsPanelRef = useRef<HTMLDivElement>(null);
   const lastPrewarmedUrls = useRef<Set<string>>(new Set());
@@ -270,34 +252,26 @@ export default function MelodiesPage() {
 
   const filteredVideos = videos;
 
-  const getCurrentVideoUrl = useCallback(
+  const getCurrentAudioUrl = useCallback(
     (video: Video): string | undefined => {
       if (!stage || !stageData || !level) return undefined;
-      return getVideoUrl(video, stage, stageData, level);
+      return getMelodyAudioSrc(video, stage, stageData, level);
     },
     [level, stage, stageData],
   );
 
-  // ====== useEffect لتحميل الفيديوهات وصور الهزات مسبقاً ======
-  // يتم التحميل عند اختيار المرحلة أو المستوى أو تغير الفيديوهات
+  // ====== useEffect لتحميل صور الهزات مسبقاً ======
+  // التسجيلات الصوتية بتيجي من الشبكة وقت التشغيل، فمفيش تحميل مسبق ليها
   useEffect(() => {
     if (!stage || !stageData) return;
     const allUrlsToPrewarm: string[] = [];
 
-    // 1. جمع صور الهزات للمرحلة (فقط إذا لم يتم تحميلها من قبل في هذه الجلسة للمرحلة الحالية)
+    // جمع صور الهزات للمرحلة (فقط إذا لم يتم تحميلها من قبل في هذه الجلسة للمرحلة الحالية)
     Object.values(stageData).forEach((levelVideos: Video[] | undefined) => {
       levelVideos?.forEach((video) => {
         allUrlsToPrewarm.push(...getHazzatImages(video));
       });
     });
-
-    // 2. جمع فيديوهات المستوى الحالي
-    if (level && videos.length > 0) {
-      videos.forEach((v) => {
-        const url = getCurrentVideoUrl(v);
-        if (url) allUrlsToPrewarm.push(url);
-      });
-    }
 
     // إرسال الكل في طلب واحد للـ SW
     if (allUrlsToPrewarm.length > 0) {
@@ -309,14 +283,14 @@ export default function MelodiesPage() {
 
       if (newUrls.length > 0) {
         console.log(
-          `[Melodies] طلب تخزين مسبق لـ ${newUrls.length} مورد جديد (من أصل ${uniqueUrls.length})`,
+          `[Melodies] طلب تخزين مسبق لـ ${newUrls.length} صورة جديدة (من أصل ${uniqueUrls.length})`,
           { stage, level },
         );
         newUrls.forEach((url) => lastPrewarmedUrls.current.add(url));
-        prewarmVideos(newUrls);
+        prewarmImages(newUrls);
       }
     }
-  }, [getCurrentVideoUrl, level, stage, stageData, videos]);
+  }, [stage, stageData]);
 
   // ====== useEffect للإغلاق الذكي (Click Outside to Close) ======
   useEffect(() => {
@@ -351,7 +325,6 @@ export default function MelodiesPage() {
     setStage(newStage);
     setLevel(newStage === StageKey.WeddingOfCana ? "الأول" : "");
     setFullscreenLyrics(null);
-    setShowVideoInModal(false);
     pendingRestoreRef.current = null;
     clearSessionState(STORAGE_KEYS.hymn);
     clearSessionState(STORAGE_KEYS.lyricsScroll);
@@ -401,9 +374,6 @@ export default function MelodiesPage() {
   const closeLyricsModal = useCallback(() => {
     setFullscreenLyrics(null);
     window.dispatchEvent(new Event("esmo-melody-closed"));
-    setShowVideoInModal(false);
-    setIsMinimized(false);
-    setIsVideoPlaying(false);
     setShowControlsPanel(false);
     clearSessionState(STORAGE_KEYS.hymn);
     clearSessionState(STORAGE_KEYS.lyricsScroll);
@@ -426,88 +396,6 @@ export default function MelodiesPage() {
     [disabledColumns],
   );
 
-  // ====== دوال تحريك الفيديو ======
-  const handleDragStart = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!("touches" in e)) {
-      e.preventDefault();
-    }
-    e.stopPropagation();
-
-    const clientX =
-      "touches" in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY =
-      "touches" in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-
-    setDragOffset({
-      x: clientX - videoPosition.x,
-      y: clientY - videoPosition.y,
-    });
-    setIsDragging(true);
-  };
-
-  const handleDragMove = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isDragging) return;
-
-    if (!("touches" in e)) {
-      e.preventDefault();
-    }
-    e.stopPropagation();
-
-    const clientX =
-      "touches" in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY =
-      "touches" in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-
-    const newX = clientX - dragOffset.x;
-    const newY = clientY - dragOffset.y;
-
-    const videoWidth = isMinimized
-      ? 64
-      : Math.min(window.innerWidth * 0.85, 320);
-    const videoHeight = isMinimized ? 64 : 180;
-
-    const padding = 10;
-    const maxX = window.innerWidth - videoWidth - padding;
-    const maxY = window.innerHeight - videoHeight - padding;
-
-    setVideoPosition({
-      x: Math.max(padding, Math.min(newX, maxX)),
-      y: Math.max(padding, Math.min(newY, maxY)),
-    });
-  };
-
-  const handleDragEnd = () => {
-    if (isDragging) {
-      setWasJustDragging(true);
-      setTimeout(() => setWasJustDragging(false), 100);
-    }
-    setIsDragging(false);
-  };
-
-  const handleExpandVideo = () => {
-    if (!isMinimized) return;
-    if (isDragging) return;
-
-    const videoWidth = Math.min(window.innerWidth * 0.85, 320);
-    const videoHeight = 180;
-    const padding = 10;
-
-    let newX = videoPosition.x;
-    let newY = videoPosition.y;
-
-    const maxX = window.innerWidth - videoWidth - padding;
-    const maxY = window.innerHeight - videoHeight - padding;
-
-    if (newX > maxX) newX = maxX;
-    if (newY > maxY) newY = maxY;
-
-    if (newX !== videoPosition.x || newY !== videoPosition.y) {
-      setVideoPosition({ x: newX, y: newY });
-    }
-
-    setIsMinimized(false);
-  };
-
   useEffect(() => {
     // حافظ على حجم الخط داخل النطاق المسموح به
     setFontSize((prev) => Math.min(Math.max(prev, 10), maxFontSize));
@@ -527,8 +415,8 @@ export default function MelodiesPage() {
         fullscreenLyrics.hazzatImage١٠,
       ].filter(Boolean).length
     : 0;
-  const fullscreenVideoUrl = fullscreenLyrics
-    ? getCurrentVideoUrl(fullscreenLyrics)
+  const fullscreenAudioUrl = fullscreenLyrics
+    ? getCurrentAudioUrl(fullscreenLyrics)
     : undefined;
   const selectedStageLabel =
     {
@@ -881,24 +769,6 @@ export default function MelodiesPage() {
               </div>
               {/* نهاية حاوية الترس */}
 
-              {/* زر تشغيل الفيديو المدمج */}
-              {false && fullscreenVideoUrl && (
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setShowVideoInModal((prev) => !prev)}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                      showVideoInModal
-                        ? "bg-red-600/20 border-red-500/50 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.2)]"
-                        : "bg-blue-600/20 border-blue-500/50 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.2)]"
-                    } border active:scale-90`}
-                    title={showVideoInModal ? "إخفاء الفيديو" : "تشغيل اللحن"}
-                  >
-                    <span className="text-base">
-                      {showVideoInModal ? "✕" : "▶️"}
-                    </span>
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="hymn-modal-heading">
@@ -957,168 +827,6 @@ export default function MelodiesPage() {
             >
               <div className="w-full max-w-7xl mx-auto">
                 <AnimatePresence mode="popLayout">
-                  {showVideoInModal &&
-                    fullscreenVideoUrl &&
-                    fullscreenLyrics && (
-                      <motion.div
-                        layout
-                        initial={{ opacity: 0, scale: 0.5 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{
-                          opacity: 0,
-                          scale: 0.5,
-                          transition: { duration: 0.2 },
-                        }}
-                        transition={{
-                          type: "spring",
-                          damping: 30,
-                          stiffness: 150,
-                        }}
-                        className={`fixed z-[60] shadow-2xl ${
-                          isMinimized
-                            ? "w-16 h-16 rounded-full cursor-pointer overflow-hidden border-2 border-blue-500 hover:scale-110 transition-all duration-300"
-                            : "w-[70vw] max-w-[320px] md:max-w-[400px]"
-                        } ${
-                          isMinimized
-                            ? isVideoPlaying
-                              ? "animate-video-pulse-active"
-                              : "animate-video-pulse-paused"
-                            : ""
-                        }`}
-                        style={{
-                          left: videoPosition.x,
-                          top: videoPosition.y,
-                          transition: isDragging ? "none" : "all 0.3s ease",
-                          cursor: isDragging
-                            ? "grabbing"
-                            : isMinimized
-                              ? "pointer"
-                              : "grab",
-                        }}
-                        onMouseDown={handleDragStart}
-                        onMouseMove={handleDragMove}
-                        onMouseUp={handleDragEnd}
-                        onMouseLeave={handleDragEnd}
-                        onTouchStart={handleDragStart}
-                        onTouchMove={handleDragMove}
-                        onTouchEnd={handleDragEnd}
-                        onClick={handleExpandVideo}
-                        onTap={handleExpandVideo}
-                      >
-                        <div
-                          className={`relative rounded-2xl overflow-hidden border border-blue-500/30 bg-black shadow-[0_0_30px_rgba(0,0,0,0.5)] group ${
-                            isMinimized ? "aspect-square" : "aspect-video"
-                          }`}
-                        >
-                          {!isMinimized && (
-                            <div
-                              className={`absolute top-2 right-2 z-20 opacity-50 hover:opacity-80 transition-opacity cursor-move ${
-                                isDragging ? "opacity-80" : ""
-                              }`}
-                              title="اسحب لتحريك الفيديو"
-                            >
-                              <svg
-                                className="w-5 h-5 text-white/70"
-                                fill="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
-                              </svg>
-                            </div>
-                          )}
-                          <div
-                            className={`w-full h-full ${
-                              isMinimized
-                                ? "absolute opacity-0 pointer-events-none"
-                                : "block"
-                            }`}
-                          >
-                            <LazyVideo
-                              key={fullscreenLyrics.id}
-                              src={fullscreenVideoUrl}
-                              title={fullscreenLyrics.title}
-                              startTime={videoTime[fullscreenLyrics.id] || 0}
-                              onTimeUpdate={(time) =>
-                                setVideoTime((prev) => ({
-                                  ...prev,
-                                  [fullscreenLyrics.id]: time,
-                                }))
-                              }
-                              onPlayChange={setIsVideoPlaying}
-                            />
-                          </div>
-
-                          {!isMinimized ? (
-                            <>
-                              <div className="absolute top-2 left-2 flex gap-2 z-10">
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setIsMinimized(true);
-                                  }}
-                                  className="w-10 h-10 md:w-8 md:h-8 rounded-full bg-blue-600/80 md:bg-blue-600/60 backdrop-blur-md flex items-center justify-center text-white border border-white/20 hover:bg-blue-600/80 transition-colors"
-                                  title="تصغير"
-                                >
-                                  <svg
-                                    className="w-5 h-5 md:w-4 md:h-4"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      strokeWidth={2}
-                                      d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                                    />
-                                  </svg>
-                                </button>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setShowVideoInModal(false);
-                                  }}
-                                  className="w-10 h-10 md:w-8 md:h-8 rounded-full bg-red-600/80 md:bg-red-600/60 backdrop-blur-md flex items-center justify-center text-white border border-white/20 hover:bg-red-600/80 transition-colors"
-                                  title="إغلاق"
-                                >
-                                  <svg
-                                    className="w-5 h-5 md:w-4 md:h-4"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      strokeWidth={2}
-                                      d="M6 18L18 6M6 6l12 12"
-                                    />
-                                  </svg>
-                                </button>
-                              </div>
-                            </>
-                          ) : (
-                            <div
-                              className={`w-full h-full flex items-center justify-center transition-colors duration-300 ${
-                                isVideoPlaying
-                                  ? "bg-blue-600/30"
-                                  : "bg-gray-800/80 grayscale"
-                              }`}
-                            >
-                              <span
-                                className={`text-2xl transition-transform duration-300 ${
-                                  isVideoPlaying
-                                    ? "scale-110"
-                                    : "scale-90 opacity-50"
-                                }`}
-                              >
-                                {isVideoPlaying ? "🎶" : "▶️"}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </motion.div>
-                    )}
                 </AnimatePresence>
 
                 {(() => {
@@ -1539,7 +1247,11 @@ export default function MelodiesPage() {
                   </div>
                 )}
 
-                <AudioPlayer src={PLACEHOLDER_AUDIO_URL} />
+                <AudioPlayer
+                  src={fullscreenAudioUrl}
+                  title={fullscreenLyrics.title}
+                  subtitle={`${selectedStageLabel} - ${level}`}
+                />
               </div>
             </div>
           </div>
