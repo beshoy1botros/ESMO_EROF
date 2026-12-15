@@ -62,13 +62,13 @@
   bottom: 0;
   left: 0;
   z-index: 110;
-  padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+  padding: 0.5rem 5vw calc(0.5rem + env(safe-area-inset-bottom));
   background: #1b2638;
   border-radius: 1.5rem 1.5rem 0 0;
   border-top: 1px solid rgba(148, 163, 184, 0.18);
   box-shadow: 0 -12px 30px rgba(2, 6, 23, 0.35);
   overflow: hidden;
-  direction: rtl;
+  direction: ltr;
 }
 .hymn-audio-player__heading {
   max-width: 48rem;
@@ -132,20 +132,75 @@
 }
 .hymn-audio-player__controls {
   display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 1rem;
+  flex-direction: column;
+  gap: 0.2rem;
   max-width: 48rem;
   margin: 0 auto;
-  direction: rtl;
+  direction: ltr;
+}
+.hymn-audio-player__buttons {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  direction: ltr;
+}
+.hymn-audio-player__skip {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.9rem;
+  height: 2.9rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #dbeafe;
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+.hymn-audio-player__skip:hover {
+  color: #ffffff;
+}
+.hymn-audio-player__skip svg {
+  width: 5.6vw;
+  height: 5.6vw;
+}
+.hymn-audio-player__skip:active {
+  transform: scale(0.92);
+}
+.hymn-audio-player__speed {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  flex: 0 0 auto;
+  min-width: 2.4rem;
+  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  color: #9bbde9;
+  font-size: min(5.3vw, 1.5rem);
+  font-weight: 800;
+  direction: ltr;
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+.hymn-audio-player__speed:hover {
+  color: #ffffff;
+}
+.hymn-audio-player__speed:active {
+  transform: scale(0.92);
 }
 .hymn-audio-player__play {
   display: grid;
   place-items: center;
-  flex: 0 0 5.8rem;
-  width: 5.8rem;
-  height: 5.8rem;
+  flex: 0 0 auto;
+  width: min(15.1vw, 4.6rem);
+  height: min(15.1vw, 4.6rem);
   border: 0;
   border-radius: 50%;
   background: #9bbde9;
@@ -184,52 +239,77 @@
   transform: scale(0.96);
 }
 .hymn-audio-player__timeline {
-  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   min-width: 0;
+}
+.hymn-audio-player__time {
+  flex: 0 0 auto;
+  min-width: 2.9rem;
+  color: #94a3b8;
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: center;
 }
 .hymn-audio-player__timeline input {
   display: block;
+  flex: 1;
   width: 100%;
-  height: 1.25rem;
+  height: 2.7rem;
   margin: 0;
   appearance: none;
   background: transparent;
   cursor: pointer;
 }
 .hymn-audio-player__timeline input::-webkit-slider-runnable-track {
-  height: 0.45rem;
+  height: 3.9vw;
+  max-height: 1rem;
   border-radius: 999px;
-  background: #31445f;
+  background: linear-gradient(
+    to right,
+    #9bbde9 0 calc(var(--progress, 0%) - 0.4rem),
+    #2b3a52 calc(var(--progress, 0%) - 0.4rem) 100%
+  );
 }
 .hymn-audio-player__timeline input::-webkit-slider-thumb {
-  width: 1.6rem;
-  height: 1.6rem;
-  margin-top: -0.58rem;
+  width: 0.95vw;
+  min-width: 3px;
+  height: 10.9vw;
+  max-height: 2.7rem;
+  margin-top: calc((3.9vw - 10.9vw) / 2);
   appearance: none;
   border: 0;
-  border-radius: 50%;
+  border-radius: 999px;
   background: #9bbde9;
-  box-shadow: 0 2px 8px rgba(4, 12, 28, 0.35);
+  box-shadow: 0 0 10px rgba(155, 189, 233, 0.45);
 }
 .hymn-audio-player__timeline input::-moz-range-track {
-  height: 0.45rem;
+  height: 3.9vw;
+  max-height: 1rem;
   border-radius: 999px;
-  background: #31445f;
+  background: #2b3a52;
+}
+.hymn-audio-player__timeline input::-moz-range-progress {
+  height: 3.9vw;
+  max-height: 1rem;
+  border-radius: 999px;
+  background: #9bbde9;
 }
 .hymn-audio-player__timeline input::-moz-range-thumb {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 0.95vw;
+  height: 10.9vw;
   border: 0;
-  border-radius: 50%;
+  border-radius: 999px;
   background: #9bbde9;
-  box-shadow: 0 2px 8px rgba(4, 12, 28, 0.35);
+  box-shadow: 0 0 10px rgba(155, 189, 233, 0.45);
 }
 .hymn-audio-player__times {
   display: flex;
   justify-content: space-between;
-  margin-top: 0.65rem;
-  color: #e2d9c9;
-  font-size: 1rem;
+  margin-top: 0.25rem;
+  color: #94a3b8;
+  font-size: 0.9rem;
   font-weight: 700;
   direction: ltr;
 }
@@ -240,7 +320,7 @@
 }
 
 .hymn-scroll-area {
-  padding-bottom: calc(7rem + env(safe-area-inset-bottom)) !important;
+  padding-bottom: calc(8.5rem + env(safe-area-inset-bottom)) !important;
 }
 
 .language-switcher {
@@ -505,13 +585,83 @@
 .font-size-control__large { font-size: 1.5rem; }
 .font-size-control__small { font-size: 1rem; color: #94a3b8; }
 
+/* ====== إعدادات العرض: اللغات وحجم الخط في مجموعة واحدة ====== */
+.display-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid rgba(96, 165, 250, 0.22);
+  border-radius: 1rem;
+  background: rgba(17, 24, 39, 0.6);
+  direction: rtl;
+}
+.display-settings__row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.display-settings__row--font {
+  border-top: 1px solid rgba(148, 163, 184, 0.15);
+  padding-top: 0.75rem;
+}
+.display-settings__row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.display-settings__label {
+  padding: 0 0.25rem;
+  color: #60a5fa;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.display-settings__value {
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.display-settings__languages {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.display-settings__languages .language-switcher__button {
+  flex: 0 0 auto;
+  min-width: 0;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.85rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.display-settings__languages .language-switcher__button.is-off {
+  border-color: rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.5);
+  color: #64748b;
+}
+.display-settings__languages .language-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 0.9rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.25rem;
+  font-family: Arial, sans-serif;
+  font-size: 0.65rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.display-settings__languages .language-switcher__button.is-active .language-check::after {
+  content: "✓";
+}
+
 @media (max-width: 480px) {
-  .hymn-audio-player__controls { gap: 0.7rem; }
-  .hymn-audio-player__play {
-    flex-basis: 5rem;
-    width: 5rem;
-    height: 5rem;
-  }
   .hymn-modal-heading__stage { font-size: 0.78rem; }
   .hymn-modal-heading h2 { font-size: 1rem; }
 }

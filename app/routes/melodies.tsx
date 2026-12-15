@@ -133,7 +133,6 @@ export default function MelodiesPage() {
   const [isHazzatZoomed, setIsHazzatZoomed] = useState(false);
 
   const [showControlsPanel, setShowControlsPanel] = useState(false);
-  const [showLanguageBar, setShowLanguageBar] = useState(true);
   // ====== Ref للإغلاق الذكي عند النقر خارج القائمة ======
   const controlsPanelRef = useRef<HTMLDivElement>(null);
   const lastPrewarmedUrls = useRef<Set<string>>(new Set());
@@ -244,7 +243,6 @@ export default function MelodiesPage() {
           if (lyricsScrollRef.current) {
             lyricsScrollRef.current.scrollTop = scrollTop;
           }
-          setShowLanguageBar(scrollTop <= 8);
         });
       });
     }
@@ -338,7 +336,6 @@ export default function MelodiesPage() {
   const handleLyricsScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
       const scrollTop = event.currentTarget.scrollTop;
-      setShowLanguageBar(scrollTop <= 8);
       if (lyricsScrollTimer.current !== null) {
         clearTimeout(lyricsScrollTimer.current);
       }
@@ -676,90 +673,54 @@ export default function MelodiesPage() {
                         </button>
                       </div>
 
-                      {/* --- قسم حجم الخط --- */}
-                      <div
-                        className="
-                        flex flex-col gap-3
-                        [@media(orientation:landscape)]:flex-shrink-0
-                        [@media(orientation:landscape)]:min-w-[140px]
-                      "
-                      >
-                        <label className="text-[11px] uppercase tracking-widest text-blue-400 font-bold px-1">
-                          حجم الخط
-                        </label>
-                        <div className="font-size-control">
-                          <span className="font-size-control__small">A-</span>
-                          <input
-                            type="range"
-                            min="10"
-                            max={maxFontSize}
-                            value={fontSize}
-                            onChange={(event) => setFontSize(Number(event.target.value))}
-                            aria-label="حجم خط كلمات اللحن"
-                          />
-                          <span className="font-size-control__large">A+</span>
+                      {/* --- قسم اللغات وحجم الخط --- */}
+                      <div className="display-settings">
+                        <div className="display-settings__row">
+                          <span className="display-settings__label">اللغات</span>
+                          <div
+                            className="display-settings__languages"
+                            aria-label="اختيار لغات اللحن"
+                          >
+                            {[
+                              { label: "قبطي", state: showCoptic, setter: setShowCoptic },
+                              { label: "قبطي معرب", state: showCopticArabic, setter: setShowCopticArabic },
+                              { label: "عربي", state: showArabic, setter: setShowArabic },
+                            ].map((language) => (
+                              <button
+                                key={language.label}
+                                type="button"
+                                aria-pressed={language.state}
+                                aria-disabled={language.state && visibleColumns === 1}
+                                onClick={() => {
+                                  if (language.state && visibleColumns === 1) return;
+                                  language.setter(!language.state);
+                                }}
+                                className={`language-switcher__button ${language.state ? "is-active" : "is-off"} ${language.state && visibleColumns === 1 ? "is-required" : ""}`}
+                              >
+                                {language.label}
+                                <span className="language-check" aria-hidden="true" />
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                        <p className="text-center text-xs text-gray-400">معاينة حجم الخط: {fontSize}px</p>
-                      </div>
 
-                      {/* --- قسم اللغات --- */}
-                      <div
-                        className="
-                        flex flex-col gap-3 flex-1
-                        [@media(orientation:landscape)]:min-w-[170px]
-                        hidden
-                      "
-                      >
-                        <label className="text-[11px] uppercase tracking-widest text-emerald-400 font-bold px-1">
-                          اللغات المفعلة
-                        </label>
-                        <div className="grid grid-cols-1 gap-2">
-                          {[
-                            {
-                              state: showArabic,
-                              setter: setShowArabic,
-                              label: "اللغة العربية",
-                              activeClass:
-                                "bg-blue-600/20 border-blue-500/50 text-blue-400 shadow-[inset_0_0_20px_rgba(0,0,0,0.2)]",
-                              dotClass:
-                                "bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.5)]",
-                            },
-                            {
-                              state: showCopticArabic,
-                              setter: setShowCopticArabic,
-                              label: "قبطي معرَّب",
-                              activeClass:
-                                "bg-emerald-600/20 border-emerald-500/50 text-emerald-400 shadow-[inset_0_0_20px_rgba(0,0,0,0.2)]",
-                              dotClass:
-                                "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]",
-                            },
-                            {
-                              state: showCoptic,
-                              setter: setShowCoptic,
-                              label: "اللغة القبطية",
-                              activeClass:
-                                "bg-indigo-600/20 border-indigo-500/50 text-indigo-400 shadow-[inset_0_0_20px_rgba(0,0,0,0.2)]",
-                              dotClass:
-                                "bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.5)]",
-                            },
-                          ].map((lang) => (
-                            <button
-                              key={lang.label}
-                              onClick={() => lang.setter(!lang.state)}
-                              className={`flex items-center justify-between px-4 py-2.5 rounded-xl font-bold text-xs transition-all duration-300 border ${
-                                lang.state
-                                  ? lang.activeClass
-                                  : "bg-gray-800/40 border-gray-700/50 text-gray-500 hover:bg-gray-800 hover:border-gray-600"
-                              }`}
-                            >
-                              <span>{lang.label}</span>
-                              <div
-                                className={`w-2 h-2 rounded-full transition-all duration-300 ${
-                                  lang.state ? lang.dotClass : "bg-gray-700"
-                                }`}
-                              />
-                            </button>
-                          ))}
+                        <div className="display-settings__row display-settings__row--font">
+                          <div className="display-settings__row-head">
+                            <span className="display-settings__label">حجم الخط</span>
+                            <span className="display-settings__value">{fontSize}px</span>
+                          </div>
+                          <div className="font-size-control">
+                            <span className="font-size-control__small">A-</span>
+                            <input
+                              type="range"
+                              min="10"
+                              max={maxFontSize}
+                              value={fontSize}
+                              onChange={(event) => setFontSize(Number(event.target.value))}
+                              aria-label="حجم خط كلمات اللحن"
+                            />
+                            <span className="font-size-control__large">A+</span>
+                          </div>
                         </div>
                       </div>
 
@@ -789,35 +750,6 @@ export default function MelodiesPage() {
           {/* ============================================================
               نهاية الهيدر
           ============================================================ */}
-
-          <div
-            className={`hymn-language-underbar ${showLanguageBar ? "" : "hymn-language-underbar--hidden"}`}
-            aria-hidden={!showLanguageBar}
-            inert={!showLanguageBar || undefined}
-          >
-            <div className="language-switcher" aria-label="اختيار لغات اللحن">
-              {[
-                { label: "قبطي", tone: "coptic", state: showCoptic, setter: setShowCoptic },
-                { label: "قبطي معرب", tone: "coptic-arabic", state: showCopticArabic, setter: setShowCopticArabic },
-                { label: "عربي", tone: "arabic", state: showArabic, setter: setShowArabic },
-              ].map((language) => (
-                <button
-                  key={language.label}
-                  type="button"
-                  aria-pressed={language.state}
-                  aria-disabled={language.state && visibleColumns === 1}
-                  onClick={() => {
-                    if (language.state && visibleColumns === 1) return;
-                    language.setter(!language.state);
-                  }}
-                  className={`language-switcher__button language-switcher__button--${language.tone} ${language.state ? "is-active" : "is-off"} ${language.state && visibleColumns === 1 ? "is-required" : ""}`}
-                >
-                  {language.label}
-                  <span className="language-check" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
 
           <div className="relative flex flex-1 overflow-hidden">
             <div
