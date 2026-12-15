@@ -6,20 +6,14 @@ import {
   Scripts,
   ScrollRestoration,
   Link,
-  useBlocker,
-  useLocation,
 } from "react-router";
 
-import type { BlockerFunction } from "react-router";
 import type { Route } from "./+types/root";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useLocation } from "react-router";
 import {
-  getOverlayStackSize,
-  isBackPress,
-  isRootBackInterceptActive,
-  popOverlayHandler,
-  pushRootBackIntercept,
-  syncHistoryTracker,
+  installBackNavigation,
+  notifyLocationChange,
 } from "./utils/backButton";
 import { AppInstaller } from "./components/AppInstaller";
 import { OfflineManager } from "./components/OfflineManager";
@@ -265,60 +259,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const location = useLocation();
-  const [showExitDialog, setShowExitDialog] = useState(false);
   const { visible: updateToastVisible, show: showUpdateToast } =
     useUpdateToast(2000);
 
-  // ====== مزامنة متتبع السجل + إدخال الخروج المميز في الصفحة الرئيسية ======
-  // في أول إدخال بالسجل لا يُطلق المتصفح حدث JS عند ضغط الرجوع،
-  // لذلك نُضيف إدخالاً مميزاً بنفس الـ URL ليصبح للضغطة حدث POP قابلاً للاعتراض
+  // ====== زر الرجوع في الهاتف ======
+  // لا نضيف أي إدخال في السجل هنا: الرجوع في الصفحة الرئيسية يخرج من التطبيق
+  // مباشرة بدون نافذة تأكيد. العناصر المفتوحة تسجّل إدخالها الخاص عبر
+  // useBackHandler، فيُغلقها الرجوع أولاً بدل الخروج.
+  useEffect(() => installBackNavigation(), []);
+
+  // إبلاغ مدير الرجوع إن التطبيق انتقل لصفحة تانية
   useEffect(() => {
-    syncHistoryTracker();
-    if (location.pathname === "/" && !isRootBackInterceptActive()) {
-      pushRootBackIntercept();
-    }
+    notifyLocationChange();
   }, [location]);
-
-  // ====== حظر ضغطة الرجوع: عنصر مفتوح أولاً، أو تأكيد الخروج في Home ======
-  const shouldBlockBack: BlockerFunction = useCallback(
-    ({ historyAction }) =>
-      historyAction === "POP" &&
-      (getOverlayStackSize() > 0 ||
-        (isRootBackInterceptActive() && isBackPress())),
-    [],
-  );
-
-  const blocker = useBlocker(shouldBlockBack);
-
-  useEffect(() => {
-    if (blocker.state !== "blocked") return;
-
-    const closeTopOverlay = popOverlayHandler();
-    if (closeTopOverlay) {
-      closeTopOverlay();
-      blocker.reset();
-      return;
-    }
-
-    setShowExitDialog(true);
-  }, [blocker]);
-
-  const handleExitDialogCancel = useCallback(() => {
-    setShowExitDialog(false);
-    if (blocker.state === "blocked") {
-      blocker.reset();
-    }
-  }, [blocker]);
-
-  // منصة الويب/PWA لا توفر واجهة برمجية رسمية لإغلاق التطبيق المثبت،
-  // لذلك يقتصر "خروج" على إغلاق نافذة التأكيد — ويُغلق التطبيق فعلياً
-  // عبر زر الرجوع/قائمة التطبيقات الأخيرة في النظام
-  const handleExitDialogConfirm = useCallback(() => {
-    setShowExitDialog(false);
-    if (blocker.state === "blocked") {
-      blocker.reset();
-    }
-  }, [blocker]);
 
   useEffect(() => {
     async function initializePwaRuntime() {
@@ -376,53 +329,6 @@ export default function App() {
 
       {/* ✅ عرض إشعار التحديث التلقائي */}
       <UpdateToast visible={updateToastVisible} />
-
-      {/* نافذة تأكيد الخروج عند ضغط زر الرجوع في الصفحة الرئيسية */}
-      {showExitDialog && (
-        <div
-          className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-4"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="esmo-exit-dialog-title"
-          aria-describedby="esmo-exit-dialog-desc"
-          onClick={handleExitDialogCancel}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl border border-white/10 bg-gray-900 p-6 text-center shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h2
-              id="esmo-exit-dialog-title"
-              className="mb-2 text-xl font-bold text-white"
-            >
-              الخروج من التطبيق
-            </h2>
-            <p
-              id="esmo-exit-dialog-desc"
-              className="mb-6 text-sm text-gray-300"
-            >
-              هل أنت متأكد أنك تريد الخروج من التطبيق؟
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                autoFocus
-                onClick={handleExitDialogCancel}
-                className="flex-1 rounded-xl border border-white/10 bg-gray-800 px-4 py-2.5 font-bold text-white transition-colors hover:bg-gray-700"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={handleExitDialogConfirm}
-                className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 font-bold text-white transition-colors hover:bg-red-500"
-              >
-                خروج
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
