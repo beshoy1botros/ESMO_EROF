@@ -384,12 +384,23 @@ export default function MelodiesPage() {
       if (!stage || !level) return;
       pendingRestoreRef.current = null;
       setFullscreenLyrics(video);
+      // إشارة تفاعل: أول لحن يفتحه المستخدم — يستخدمها طلب تثبيت التطبيق
+      window.dispatchEvent(new Event("esmo-melody-opened"));
     },
     [level, stage],
   );
 
+  // إبلاغ طلب تثبيت التطبيق عند مغادرة الصفحة أثناء فتح لحن
+  useEffect(
+    () => () => {
+      window.dispatchEvent(new Event("esmo-melody-closed"));
+    },
+    [],
+  );
+
   const closeLyricsModal = useCallback(() => {
     setFullscreenLyrics(null);
+    window.dispatchEvent(new Event("esmo-melody-closed"));
     setShowVideoInModal(false);
     setIsMinimized(false);
     setIsVideoPlaying(false);
