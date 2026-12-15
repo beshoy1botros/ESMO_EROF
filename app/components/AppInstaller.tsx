@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -25,7 +25,18 @@ interface EsmoInstallWindow extends Window {
 }
 
 type InstallGuide = "ios" | "android" | "desktop" | "browser";
+
 const APP_INSTALLED_KEY = "esmo-erof-app-installed";
+// رفض التثبيت: لا يظهر الطلب مرة أخرى أبداً على هذا المتصفح
+const INSTALL_DISMISSED_KEY = "esmo-erof-install-dismissed";
+// تم عرض الطلب مرة واحدة: لا يظهر مرة أخرى تلقائياً
+const INSTALL_SHOWN_KEY = "esmo-erof-install-shown";
+// حدث يُطلق عند فتح أول لحن — إشارة تفاعل المستخدم
+const MELODY_OPENED_EVENT = "esmo-melody-opened";
+// حدث يُطلق عند إغلاق اللحن — الشاشة الكاملة تحجب الشريط، فننتظر خروج المستخدم منها
+const MELODY_CLOSED_EVENT = "esmo-melody-closed";
+// أو بعد هذه المدة من التصفح دون فتح لحن
+const ENGAGEMENT_DELAY_MS = 30_000;
 
 function isStandaloneDisplayMode() {
   return (
@@ -52,70 +63,88 @@ function getInstallGuide(): InstallGuide {
   return "browser";
 }
 
-function getKnownInstalled() {
+function readFlag(key: string) {
   try {
-    return localStorage.getItem(APP_INSTALLED_KEY) === "true";
+    return localStorage.getItem(key) === "true";
   } catch {
     return false;
   }
 }
 
-function setKnownInstalled() {
+function writeFlag(key: string) {
   try {
-    localStorage.setItem(APP_INSTALLED_KEY, "true");
+    localStorage.setItem(key, "true");
   } catch {
-    // Storage may be blocked; standalone detection still covers installed launches.
+    // التخزين قد يكون مغلقاً؛ يبقى الحفظ داخل الجلسة الحالية فقط
   }
 }
+
+function getKnownInstalled() {
+  return readFlag(APP_INSTALLED_KEY);
+}
+
+function setKnownInstalled() {
+  writeFlag(APP_INSTALLED_KEY);
+}
+
+const GUIDE_HINT: Record<InstallGuide, string> = {
+  ios: 'من Safari: اضغط زر المشاركة ← "إضافة إلى الشاشة الرئيسية" ← "إضافة".',
+  android: 'من قائمة Chrome: اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".',
+  desktop:
+    'استخدم أيقونة التثبيت في شريط العنوان أو قائمة المتصفح ثم اختر "Install app".',
+  browser:
+    'من قائمة المتصفح اختر "تثبيت التطبيق" أو "Add to Home screen".',
+};
 
 export function AppInstaller() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstallable, setIsInstallable] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
-  const [fallbackGuide, setFallbackGuide] = useState<InstallGuide>("browser");
-  const [isReadyToShow, setIsReadyToShow] = useState(false);
-  const [installGuide, setInstallGuide] = useState<InstallGuide | null>(null);
-  const [dismissed, setDismissed] = useState(false);
-  const [activeTab, setActiveTab] = useState<InstallGuide | null>(null);
+  const [isVisible, setIsVisible] = useState(false);
+  const [guide, setGuide] = useState<InstallGuide | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const hasRevealedRef = useRef(false);
+  const hasEngagedRef = useRef(false);
+  const isMelodyOpenRef = useRef(false);
+
+  const dismiss = useCallback(() => {
+    writeFlag(INSTALL_DISMISSED_KEY);
+    setShowHint(false);
+    setIsVisible(false);
+  }, []);
 
   const handleInstall = useCallback(async () => {
     if (!deferredPrompt) {
       const fallbackPrompt = (window as EsmoInstallWindow).esmoFeatures
         ?.triggerInstallPrompt;
 
-      if (fallbackPrompt) {
-        const didPrompt = fallbackPrompt();
-        if (didPrompt) return;
-      }
+      if (fallbackPrompt && fallbackPrompt()) return;
 
-      setInstallGuide(fallbackGuide);
-      setActiveTab(fallbackGuide);
+      setShowHint(true);
       return;
     }
 
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
+    try {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
 
-    if (outcome === "accepted") {
-      setKnownInstalled();
-      setIsInstalled(true);
+      (window as EsmoInstallWindow).__esmoDeferredInstallPrompt = null;
+      setDeferredPrompt(null);
+
+      if (outcome === "accepted") {
+        setKnownInstalled();
+        setIsInstalled(true);
+        setIsVisible(false);
+        return;
+      }
+
+      setShowHint(true);
+    } catch {
+      (window as EsmoInstallWindow).__esmoDeferredInstallPrompt = null;
+      setDeferredPrompt(null);
+      setShowHint(true);
     }
-
-    (window as EsmoInstallWindow).__esmoDeferredInstallPrompt = null;
-    setDeferredPrompt(null);
-    setIsInstallable(false);
-    if (outcome === "dismissed") {
-      setInstallGuide(fallbackGuide);
-      setActiveTab(fallbackGuide);
-    }
-  }, [deferredPrompt, fallbackGuide]);
-
-  const handleDismiss = useCallback(() => {
-    setDismissed(true);
-    setIsInstallable(false);
-    setInstallGuide(null);
-  }, []);
+  }, [deferredPrompt]);
 
   useEffect(() => {
     if (isStandaloneDisplayMode() || getKnownInstalled()) {
@@ -124,46 +153,61 @@ export function AppInstaller() {
       return;
     }
 
+    // عرض مرة واحدة فقط لكل متصفح، ولا يعود بعد الرفض
+    if (readFlag(INSTALL_DISMISSED_KEY) || readFlag(INSTALL_SHOWN_KEY)) return;
+
     const currentGuide = getInstallGuide();
-    setFallbackGuide(currentGuide);
-    setActiveTab(currentGuide);
-    const showTimer = setTimeout(() => setIsReadyToShow(true), 900);
+
+    // على الكمبيوتر لا يظهر الطلب إطلاقاً
+    if (currentGuide === "desktop") return;
+
+    setGuide(currentGuide);
 
     const cachedPrompt = (window as EsmoInstallWindow)
       .__esmoDeferredInstallPrompt;
-    if (cachedPrompt) {
-      setDeferredPrompt(cachedPrompt);
-      setIsInstallable(true);
-      setIsReadyToShow(true);
-    }
+    if (cachedPrompt) setDeferredPrompt(cachedPrompt);
 
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      const installPrompt = e as BeforeInstallPromptEvent;
-      (window as EsmoInstallWindow).__esmoDeferredInstallPrompt = installPrompt;
-      setDeferredPrompt(installPrompt);
-      setIsInstallable(true);
-      setIsReadyToShow(true);
+    // لا يظهر عند الوصول: ينتظر تفاعلاً حقيقياً من المستخدم،
+    // ولا يظهر فوق شاشة اللحن المفتوحة (تلك الشاشة تغطي كل المحتوى)
+    const reveal = () => {
+      if (!hasEngagedRef.current || isMelodyOpenRef.current) return;
+      if (hasRevealedRef.current) return;
+      hasRevealedRef.current = true;
+      writeFlag(INSTALL_SHOWN_KEY);
+      setIsVisible(true);
+    };
+
+    const showTimer = setTimeout(() => {
+      hasEngagedRef.current = true;
+      reveal();
+    }, ENGAGEMENT_DELAY_MS);
+
+    const handleMelodyOpened = () => {
+      hasEngagedRef.current = true;
+      isMelodyOpenRef.current = true;
+    };
+
+    const handleMelodyClosed = () => {
+      isMelodyOpenRef.current = false;
+      reveal();
     };
 
     const handleCapturedBeforeInstallPrompt = () => {
       const prompt = (window as EsmoInstallWindow).__esmoDeferredInstallPrompt;
-      if (!prompt) return;
-      setDeferredPrompt(prompt);
-      setIsInstallable(true);
-      setIsReadyToShow(true);
+      if (prompt) setDeferredPrompt(prompt);
     };
 
     const handleAppInstalled = () => {
       setKnownInstalled();
       setIsInstalled(true);
-      setIsInstallable(false);
+      setIsVisible(false);
       setDeferredPrompt(null);
-      setInstallGuide(null);
       (window as EsmoInstallWindow).__esmoDeferredInstallPrompt = null;
     };
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener(MELODY_OPENED_EVENT, handleMelodyOpened);
+    window.addEventListener(MELODY_CLOSED_EVENT, handleMelodyClosed);
+    window.addEventListener("beforeinstallprompt", handleCapturedBeforeInstallPrompt);
     window.addEventListener(
       "esmo-beforeinstallprompt",
       handleCapturedBeforeInstallPrompt,
@@ -173,9 +217,11 @@ export function AppInstaller() {
 
     return () => {
       clearTimeout(showTimer);
+      window.removeEventListener(MELODY_OPENED_EVENT, handleMelodyOpened);
+      window.removeEventListener(MELODY_CLOSED_EVENT, handleMelodyClosed);
       window.removeEventListener(
         "beforeinstallprompt",
-        handleBeforeInstallPrompt,
+        handleCapturedBeforeInstallPrompt,
       );
       window.removeEventListener(
         "esmo-beforeinstallprompt",
@@ -186,177 +232,106 @@ export function AppInstaller() {
     };
   }, []);
 
-  if (isInstalled || dismissed || !isReadyToShow) return null;
-
-  const currentGuide =
-    activeTab ?? installGuide ?? (!isInstallable ? fallbackGuide : null);
-
-  const getGuideContent = (guide: InstallGuide | null) => {
-    switch (guide) {
-      case "ios":
-        return 'اضغط على "تحميل التطبيق"، وإذا لم تظهر نافذة التثبيت، افتح الموقع من Safari، اضغط زر المشاركة، اختر "إضافة إلى الشاشة الرئيسية"، ثم اضغط "إضافة".';
-      case "android":
-        return 'اضغط على "تحميل التطبيق"، وإذا لم تظهر نافذة التثبيت، افتح قائمة Chrome ثم اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".';
-      case "desktop":
-        return 'اضغط على "تحميل التطبيق"، وإذا لم تظهر نافذة التثبيت، استخدم أيقونة التثبيت في شريط العنوان أو قائمة Chrome/Edge ثم اختر "Install app".';
-      default:
-        return isInstallable
-          ? 'اضغط على "تحميل التطبيق" وسيظهر لك تأكيد التثبيت من المتصفح.'
-          : 'اضغط على "تحميل التطبيق"، وإذا لم تظهر نافذة التثبيت، افتح قائمة المتصفح واختر "تثبيت التطبيق" أو "Add to Home screen".';
-    }
-  };
-
-  const getGuideLabel = (guide: InstallGuide | null) => {
-    switch (guide) {
-      case "ios":
-        return "iPhone";
-      case "android":
-        return "Android";
-      case "desktop":
-        return "الكمبيوتر";
-      default:
-        return "أخرى";
-    }
-  };
+  if (isInstalled || !isVisible) return null;
 
   return (
     <div
-      className="
-        fixed left-1/2 top-1/2 z-[9999]
-        w-[min(94vw,420px)] -translate-x-1/2 -translate-y-1/2
-        pointer-events-none
-      "
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
       dir="rtl"
     >
       <div
+        role="region"
+        aria-label="تثبيت التطبيق"
         className="
-          pointer-events-auto relative overflow-hidden
-          rounded-[1.5rem] sm:rounded-[2.1rem] border border-blue-300/25
-          bg-[radial-gradient(circle_at_85%_15%,rgba(96,165,250,0.25),transparent_32%),linear-gradient(150deg,rgba(15,32,72,0.98),rgba(4,11,29,0.98))]
-          px-4 sm:px-6 pb-4 sm:pb-6 pt-4 text-white
-          shadow-[0_30px_95px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.1)]
-          backdrop-blur-2xl
+          pointer-events-auto mx-auto w-full max-w-xl overflow-hidden
+          rounded-2xl border border-[#f59e0b]/35
+          bg-[linear-gradient(150deg,rgba(15,32,72,0.98),rgba(4,11,29,0.98))]
+          px-3 py-3 text-white
+          shadow-[0_18px_45px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]
+          backdrop-blur-xl
+          sm:px-4
           animate-fade-up
-          max-h-[90vh] overflow-y-auto
         "
       >
-        <div
-          className="pointer-events-none absolute -right-12 -top-14 h-36 w-36 rounded-full bg-blue-400/20 blur-3xl"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute -left-16 bottom-0 h-32 w-32 rounded-full bg-cyan-300/10 blur-3xl"
-          aria-hidden
-        />
-
-        <button
-          type="button"
-          onClick={handleDismiss}
-          onPointerDown={(event) => event.stopPropagation()}
-          className="
-            absolute left-2 top-2 sm:left-3 sm:top-3 z-30 flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center
-            rounded-full border border-white/12 bg-slate-950/35 text-lg sm:text-xl leading-none text-white/80
-            shadow-[0_8px_20px_rgba(0,0,0,0.25)]
-            transition hover:bg-white/12 hover:text-white active:scale-95
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300
-          "
-          aria-label="إغلاق زر تحميل التطبيق"
-        >
-          ×
-        </button>
-
-        <div className="relative z-10 flex items-start gap-3 sm:gap-4 pl-8 sm:pl-10">
+        <div className="flex items-center gap-3">
           <img
             src="/photos/icon-172.png"
             alt=""
-            width="56"
-            height="56"
-            className="mt-1 rounded-xl sm:rounded-2xl ring-1 ring-white/15 shadow-[0_12px_32px_rgba(0,0,0,0.38)] sm:w-[64px] sm:h-[64px]"
+            width="40"
+            height="40"
+            className="h-10 w-10 rounded-xl ring-1 ring-[#f59e0b]/30"
           />
-          <div className="min-w-0 flex-1 text-right">
-            <p className="text-[0.6rem] sm:text-[0.7rem] font-bold uppercase tracking-[0.22em] text-blue-200/75">
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.58rem] font-bold uppercase tracking-[0.2em] text-[#f6c66b]/80">
               Coptic Hymns
             </p>
-            <h2 className="mt-0.5 sm:mt-1 text-[1.1rem] sm:text-[1.35rem] font-black leading-7 sm:leading-8 text-white">
-              حمل Coptic Hymns على جهازك
-            </h2>
-          </div>
-        </div>
-
-        <div className="relative z-10 mt-4 sm:mt-5 rounded-xl sm:rounded-2xl border border-white/10 bg-white/[0.055] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-          <div className="flex gap-1 mb-1">
-            {(["android", "ios", "desktop"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                className={`
-                  flex-1 py-1.5 sm:py-2 text-[0.65rem] sm:text-xs font-bold rounded-lg sm:rounded-xl transition-all duration-200
-                  ${
-                    activeTab === tab
-                      ? "bg-blue-600/40 text-white shadow-[0_2px_10px_rgba(37,99,235,0.2)] border border-blue-400/30"
-                      : "text-blue-200/50 hover:text-blue-100 hover:bg-white/5"
-                  }
-                `}
-              >
-                {getGuideLabel(tab)}
-              </button>
-            ))}
-          </div>
-
-          <div className="px-3 sm:px-4 py-2 sm:py-3">
-            <p className="mb-1 sm:mb-2 text-[0.55rem] sm:text-[0.65rem] font-bold uppercase tracking-wider text-blue-300/70">
-              تعليمات {getGuideLabel(currentGuide)}
-            </p>
-            <p className="text-xs sm:text-sm font-medium leading-6 sm:leading-7 text-slate-100/90">
-              {getGuideContent(currentGuide)}
+            <p className="truncate text-sm font-bold leading-6 text-white">
+              ثبّت التطبيق على جهازك
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          data-pwa-install
-          onClick={handleInstall}
-          className="
-            install-button relative z-10 mt-4 sm:mt-5 flex w-full items-center justify-center gap-2 sm:gap-3
-            rounded-xl sm:rounded-[1.35rem] border border-blue-200/25
-            bg-[linear-gradient(135deg,#4f8cff,#2357df)]
-            px-4 sm:px-5 py-3 sm:py-4 text-base sm:text-lg font-black text-white
-            shadow-[0_18px_38px_rgba(37,99,235,0.42),inset_0_1px_0_rgba(255,255,255,0.16)]
-            transition duration-300
-            hover:-translate-y-0.5 hover:shadow-[0_20px_42px_rgba(37,99,235,0.52)]
-            active:scale-[0.98]
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200
-          "
-          aria-label="تحميل التطبيق"
-        >
-          <svg
-            width="20"
-            height="20"
-            className="sm:w-[23px] sm:h-[23px]"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden
+        {showHint && guide ? (
+          <p className="mt-2 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[0.7rem] font-medium leading-5 text-white/75">
+            {GUIDE_HINT[guide]}
+          </p>
+        ) : null}
+
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            data-pwa-install
+            onClick={handleInstall}
+            className="
+              flex flex-1 items-center justify-center gap-2 rounded-xl
+              bg-[linear-gradient(135deg,#f6c66b,#e0a02a)]
+              px-3 py-2.5 text-sm font-black text-[#0b1a3a]
+              shadow-[0_10px_24px_rgba(224,160,42,0.32)]
+              transition active:scale-[0.98]
+              hover:brightness-105
+              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c66b]
+            "
+            aria-label="تحميل التطبيق"
           >
-            <path
-              d="M12 3v11m0 0 4-4m-4 4-4-4"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span>تحميل التطبيق</span>
-        </button>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden
+            >
+              <path
+                d="M12 3v11m0 0 4-4m-4 4-4-4"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>تحميل التطبيق</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={dismiss}
+            className="
+              flex-1 rounded-xl border border-white/25 bg-white/[0.06]
+              px-3 py-2.5 text-sm font-bold text-white/85
+              transition hover:bg-white/12 hover:text-white active:scale-[0.98]
+              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40
+            "
+          >
+            مش دلوقتي
+          </button>
+        </div>
       </div>
     </div>
   );
