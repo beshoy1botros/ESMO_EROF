@@ -98,6 +98,54 @@ function postMessage(message: Record<string, unknown>): void {
   } catch { /* تجاهل */ }
 }
 
+// ─── إعادة التحميل عند تبديل النسخة ───────────────────────────────────────
+
+const RELOAD_GUARD_KEY      = "esmo-erof-sw-reload-at";
+const RELOAD_MIN_INTERVAL   = 10_000;
+
+let _reloading          = false;
+let _reloadGuardReady   = false;
+
+/**
+ * ✅ إعادة تحميل الصفحة مرة واحدة لما الـ SW الجديد ياخد السيطرة،
+ * عشان المستخدم مايشوفش خليط من النسختين (صفحة قديمة + ملفات جديدة).
+ *
+ * حماية من الحلقة:
+ *  - أول تثبيت (مافيش controller قبل كده) → مفيش reload، الصفحة أصلاً النسخة الجديدة.
+ *  - reload واحد كل 10 ثواني بالكتير (عداد في sessionStorage + علم في الذاكرة).
+ */
+export function installReloadOnControllerChange(): void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  if (_reloadGuardReady) return;
+  _reloadGuardReady = true;
+
+  // متتبع متحدّث: أول controllerchange (أول تثبيت للـ SW) مايحتاجش reload،
+  // لكن بعده أي تبديل للـ worker لازم يعمل reload عشان الصفحة تاخد الـ build الجديد
+  let controllerSeen = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const hadController = controllerSeen;
+    controllerSeen = true;
+    if (!hadController) return;   // أول تثبيت — مفيش حاجة قديمة تتغير
+    if (_reloading) return;
+
+    try {
+      const last = Number(window.sessionStorage.getItem(RELOAD_GUARD_KEY) ?? 0);
+      if (last && Date.now() - last < RELOAD_MIN_INTERVAL) {
+        warn("تم تجاهل إعادة تحميل ثانية (حماية من حلقة)");
+        return;
+      }
+      window.sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+    } catch {
+      /* التخزين مقفول: الحارس في الذاكرة بس */
+    }
+
+    _reloading = true;
+    log("الـ SW الجديد بياخد السيطرة → إعادة تحميل الصفحة");
+    window.location.reload();
+  });
+}
+
 // ─── BroadcastChannel ─────────────────────────────────────────────────────────
 
 let   _broadcastChannel: BroadcastChannel | null = null;
@@ -145,6 +193,9 @@ export async function registerSW(options: RegistrationOptions = {}): Promise<boo
     return false;
   }
 
+  // لازم يتسجّل قبل الـ register عشان نعرف كان فيه controller قبل كده ولا لأ
+  installReloadOnControllerChange();
+
   try {
     _registration = await navigator.serviceWorker.register(swPath, { scope });
     log("تم التسجيل بنجاح:", _registration.scope);
@@ -164,6 +215,8 @@ export async function registerSW(options: RegistrationOptions = {}): Promise<boo
       newWorker?.addEventListener("statechange", () => {
         if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
           log("نسخة جديدة جاهزة");
+          // ✅ اختياري الـ SW الجديد يتخطى الانتظار على طول
+          newWorker.postMessage({ type: "SKIP_WAITING" });
           onUpdate?.({ type: "SW_WAITING" });
           _listeners.forEach((cb) => cb({ type: "SW_WAITING" }));
         }
@@ -201,12 +254,16 @@ export async function requestPersistentStorage(): Promise<boolean> {
  * ✅ تفعيل النسخة الجديدة المنتظرة (بعد الحصول على موافقة المستخدم)
  */
 export function activateWaitingSW(): void {
-  postMessage({ type: "SKIP_WAITING" });
+  // إعادة التحميل بتحصل من الحارس المشترك (مرة واحدة، بدون حلقة)
+  installReloadOnControllerChange();
 
-  // أعد تحميل الصفحة بعد لحظة لأخذ النسخة الجديدة
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    window.location.reload();
-  }, { once: true });
+  // الـ SKIP_WAITING لازم يروح للـ worker المنتظر، مش للـ controller القديم
+  const waiting = _registration?.waiting;
+  if (waiting) {
+    waiting.postMessage({ type: "SKIP_WAITING" });
+    return;
+  }
+  postMessage({ type: "SKIP_WAITING" });
 }
 
 // ─── تسخين الفيديوهات ─────────────────────────────────────────────────────────

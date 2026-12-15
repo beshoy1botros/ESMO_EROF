@@ -27,15 +27,24 @@
  */
 
 // ─── الإصدار النهائي والمستقر ──────────────────────────────────────────────────
-const CACHE_VERSION = "esmo-erof-stable-v6";
+// ✅ BUILD_VERSION بيتحط وقت البناء (scripts/stamp-sw.mjs) بـ commit hash.
+// كل نشر بياخد اسم كاش جديد، فالـ activate يقدر يميّز كاشات النسخة القديمة ويمسحها.
+const BUILD_VERSION = "__SW_BUILD_VERSION__";
 
-// ✅ جميع الخزائن الآن دائمة ومستقلة تماماً عن أي تحديثات قادمة
-const STATIC_CACHE = `esmo-erof-permanent-static-v6`;
-const FONT_CACHE = `esmo-erof-permanent-fonts-v6`;
-const IMAGE_CACHE = `esmo-erof-permanent-images-v6`;
-const VIDEO_CACHE = `esmo-erof-permanent-videos-v6`;
+const CACHE_VERSION = `esmo-erof-stable-${BUILD_VERSION}`;
+
+// كاشات المحتوى — بتفضل عبر الإصدارات (فيديوهات وصور المستخدم اللي اتحمّلت)
+const IMAGE_CACHE = "esmo-erof-permanent-images";
+const VIDEO_CACHE = "esmo-erof-permanent-videos";
+
+// كاشات البناء — اسمها بيتغيّر مع كل إصدار وبتتمسح عند التحديث
+const STATIC_CACHE = `esmo-erof-static-${BUILD_VERSION}`;
+const FONT_CACHE = `esmo-erof-fonts-${BUILD_VERSION}`;
 
 const VALID_CACHES = [STATIC_CACHE, FONT_CACHE, IMAGE_CACHE, VIDEO_CACHE];
+
+// كل الكاشات اللي بتخص التطبيق — التنطيف ميمسحش كاشات تانية على نفس الدومين
+const CACHE_PREFIX = "esmo-erof-";
 
 // ─── حدود التخزين (بالبايت) ──────────────────────────────────────────────────
 const MAX_VIDEO_CACHE_SIZE = 2 * 1024 ** 3; // 2 GB
@@ -223,9 +232,15 @@ function cleanVideoUrl(url) {
   }
 }
 
-// ─── تثبيت Service Worker ─────────────────────────────────────────────────────
+// ─── تثبيت Service Worker ────────────────────────────────────────────────────
 self.addEventListener("install", (event) => {
   console.log(`[SW] تثبيت ${CACHE_VERSION}`);
+
+  // ✅ skipWaiting الأول قبل أي await: لو اتأخر لآخر install، المتصفح ممكن
+  //    يكون خلص التثبيت وحجز الـ worker في حالة waiting قبل ما العلم يوصل،
+  //    فالنسخة الجديدة تفضل مستنية وما ينفعش التحديث.
+  self.skipWaiting();
+
   event.waitUntil(
     (async () => {
       // 1. تخزين الأصول الحرجة
@@ -249,12 +264,11 @@ self.addEventListener("install", (event) => {
       );
 
       console.log("[SW] اكتمل التثبيت");
-      await self.skipWaiting();
     })(),
   );
 });
 
-// ─── تفعيل Service Worker ─────────────────────────────────────────────────────
+// ─── تفعيل Service Worker ───────────────────────────────────────────────────
 self.addEventListener("activate", (event) => {
   console.log(`[SW] تفعيل النسخة الجديدة: ${CACHE_VERSION}`);
   event.waitUntil(
@@ -262,28 +276,25 @@ self.addEventListener("activate", (event) => {
       const allCaches = await caches.keys();
 
       await Promise.all(
-        allCaches.map((name) => {
-          // إذا كان الكاش ضمن القائمة الصالحة الحالية، لا تحذفه
+        allCaches.map(async (name) => {
+          // الكاشات الحالية — تفضل زي ما هي
           if (VALID_CACHES.includes(name)) return null;
 
-          // ✅ حماية كاشات الفيديوهات والصور والخطوط والملفات الثابتة القديمة (Migration)
-          if (
-            name.includes("-videos") ||
-            name.includes("-images") ||
-            name.includes("-fonts") ||
-            name.includes("-static")
-          ) {
-            console.log(
-              "[SW] اكتشاف كاش قديم سيتم دمجه في الكاش الثابت:",
-              name,
-            );
-            return migrateToPermanentCache(name);
-          }
+          // مش كاش بتاعنا — منلمسوش
+          if (!name.startsWith(CACHE_PREFIX)) return null;
 
-          console.log("[SW] حذف كاش قديم غير معروف:", name);
+          // ✅ كاشات المحتوى القديمة (فيديو/صور): ننقل محتواها للكاش الدائم
+          //    عشان المستخدم ميفقدش اللي حمّله offline
+          if (isContentCache(name)) return migrateContentCache(name);
+
+          // ✅ أي كاش تاني (static/fonts) خاص بنسخة قديمة → يتحذف.
+          //    ده اللي كان بيمنع النسخة الجديدة إنها تظهر: كان بيتعمل دمج
+          //    لكاش الـ static القديم جوه الجديد، فالصفحات القديمة تفضل.
+          console.log("[SW] حذف كاش نسخة قديمة:", name);
           return caches.delete(name);
         }),
       );
+
       await self.clients.claim();
       broadcast.postMessage({ type: "SW_ACTIVATED", version: CACHE_VERSION });
       console.log("[SW] تمت السيطرة على التطبيق بالنسخة الجديدة");
@@ -291,28 +302,28 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** كاش محتوى (فيديو/صور) لا كاش بناء */
+function isContentCache(name) {
+  return /-videos?(-|$)/.test(name) || /-images?(-|$)/.test(name);
+}
+
 /**
- * دالة لنقل الملفات من الكاشات القديمة إلى الكاشات الثابتة الجديدة
+ * نقل الفيديوهات/الصور من كاش قديم إلى الكاش الدائم الحالي
  */
-async function migrateToPermanentCache(oldCacheName) {
+async function migrateContentCache(oldCacheName) {
+  const targetCacheName = /-videos?(-|$)/.test(oldCacheName)
+    ? VIDEO_CACHE
+    : IMAGE_CACHE;
+
   const oldCache = await caches.open(oldCacheName);
-  const keys = await oldCache.keys();
-
-  let targetCacheName;
-  if (oldCacheName.includes("-videos")) targetCacheName = VIDEO_CACHE;
-  else if (oldCacheName.includes("-images")) targetCacheName = IMAGE_CACHE;
-  else if (oldCacheName.includes("-fonts")) targetCacheName = FONT_CACHE;
-  else if (oldCacheName.includes("-static")) targetCacheName = STATIC_CACHE;
-  else return caches.delete(oldCacheName);
-
   const targetCache = await caches.open(targetCacheName);
+  const keys = await oldCache.keys();
 
   await Promise.all(
     keys.map(async (request) => {
+      if (await targetCache.match(request)) return;
       const response = await oldCache.match(request);
-      if (response) {
-        await targetCache.put(request, response);
-      }
+      if (response) await targetCache.put(request, response);
     }),
   );
 
@@ -749,13 +760,27 @@ async function handleFontRequest(request) {
   }
 }
 
-// ─── الصفحات — Cache-First مع Fallback للسرعة القصوى ───────────────────────────
+// ─── الصفحات — الشبكة أولاً مع Fallback للكاش (للعمل offline) ───────────────────────────
 async function handlePageRequest(request) {
   const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
 
+  // ✅ الشبكة أولاً: الـ HTML بيحدد أي build هيتحمّل، فمانقدموش من الكاش وإحنا أونلاين
+  if (navigator.onLine && !isSlowNetwork()) {
+    try {
+      const response = await fetch(request);
+      if (response.ok) {
+        cache.put(request, response.clone()).catch(() => {});
+        return response;
+      }
+      // رد مش ناجح → نكمل للكاش
+    } catch {
+      // الشبكة وقعت → نكمل للكاش
+    }
+  }
+
+  const cached = await cache.match(request);
   if (cached) {
-    // تحديث الكاش في الخلفية فقط إذا كان هناك إنترنت
+    // تحديث الكاش في الخلفية لو فيه إنترنت
     if (navigator.onLine) {
       fetch(request)
         .then((r) => r.ok && cache.put(request, r))
