@@ -962,9 +962,6 @@ export default function PreparatoryPage() {
               onScroll={handleLyricsScroll}
             >
               <div className="w-full max-w-7xl mx-auto">
-                <AnimatePresence mode="popLayout">
-                </AnimatePresence>
-
                 {(() => {
                   const coptic = (fullscreenLyrics.copticcoptic || "").split(
                     /\n\s*\n/,
