@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MdForward10, MdReplay10 } from "react-icons/md";
 
 interface AudioPlayerProps {
   /** رابط ملف التسجيل الصوتي */
@@ -9,8 +10,11 @@ interface AudioPlayerProps {
   subtitle?: string | undefined;
 }
 
-/** مدة التقديم/التأخير عند الضغط على أزرار شاشة القفل (بالثواني) */
-const SKIP_SECONDS = 15;
+/** مدة التقديم/التأخير عند الضغط على أزرار التقديم والتأخير (بالثواني) */
+const SKIP_SECONDS = 10;
+
+/** سرعات التشغيل المتاحة، وزر السرعة بيلف بينها */
+const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 function formatTime(value: number) {
   if (!Number.isFinite(value)) return "0:00";
@@ -28,6 +32,19 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
   const [currentTime, setCurrentTime] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1);
+
+  // سرعة التشغيل: تتطبّق على عنصر الصوت، ولو اتعمل إعادة تحميل على العنصر الجديد
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+  }, [playbackRate, attempt]);
+
+  const cycleSpeed = useCallback(() => {
+    setPlaybackRate((current) => {
+      const index = PLAYBACK_SPEEDS.indexOf(current);
+      return PLAYBACK_SPEEDS[(index + 1) % PLAYBACK_SPEEDS.length];
+    });
+  }, []);
 
   // إعادة الحالة لكل لحن جديد
   useEffect(() => {
@@ -152,12 +169,17 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
       navigator.mediaSession.setPositionState({
         duration,
         position: Math.min(Math.max(currentTime, 0), duration),
-        playbackRate: 1,
+        playbackRate,
       });
     } catch {
       /* تجاهل */
     }
-  }, [currentTime, duration]);
+  }, [currentTime, duration, playbackRate]);
+
+  const progress =
+    duration > 0
+      ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
+      : 0;
 
   if (!src) {
     return (
@@ -171,15 +193,6 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
 
   return (
     <section className="hymn-audio-player" aria-label="مشغل التسجيل الصوتي">
-      {(title || subtitle) && (
-        <div className="hymn-audio-player__heading">
-          {title && <p className="hymn-audio-player__title">{title}</p>}
-          {subtitle && (
-            <p className="hymn-audio-player__subtitle">{subtitle}</p>
-          )}
-        </div>
-      )}
-
       {error ? (
         <div className="hymn-audio-player__error" role="alert">
           <p className="hymn-audio-player__error-text">{error}</p>
@@ -224,19 +237,10 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
             }}
           />
           <div className="hymn-audio-player__controls">
-            <button
-              type="button"
-              className="hymn-audio-player__play"
-              onClick={togglePlayback}
-              aria-label={isPlaying ? "إيقاف التسجيل" : "تشغيل التسجيل"}
-              aria-pressed={isPlaying}
-            >
-              <span
-                className={`hymn-audio-player__play-icon ${isPlaying ? "is-pause" : ""}`}
-                aria-hidden="true"
-              />
-            </button>
             <div className="hymn-audio-player__timeline">
+              <span className="hymn-audio-player__time" aria-live="off">
+                {formatTime(currentTime)}
+              </span>
               <input
                 type="range"
                 min="0"
@@ -249,11 +253,53 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
                   setCurrentTime(nextTime);
                 }}
                 aria-label="موضع التسجيل الصوتي"
+                style={
+                  {
+                    "--progress": `${progress}%`,
+                  } as React.CSSProperties
+                }
               />
-              <div className="hymn-audio-player__times" aria-live="off">
-                <span>{formatTime(duration)}</span>
-                <span>{formatTime(currentTime)}</span>
-              </div>
+              <span className="hymn-audio-player__time" aria-live="off">
+                {formatTime(duration)}
+              </span>
+            </div>
+            <div className="hymn-audio-player__buttons">
+              <button
+                type="button"
+                className="hymn-audio-player__skip"
+                onClick={() => seekBy(-SKIP_SECONDS)}
+                aria-label={`تأخير ${SKIP_SECONDS} ثواني`}
+              >
+                <MdReplay10 aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="hymn-audio-player__play"
+                onClick={togglePlayback}
+                aria-label={isPlaying ? "إيقاف التسجيل" : "تشغيل التسجيل"}
+                aria-pressed={isPlaying}
+              >
+                <span
+                  className={`hymn-audio-player__play-icon ${isPlaying ? "is-pause" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                className="hymn-audio-player__skip"
+                onClick={() => seekBy(SKIP_SECONDS)}
+                aria-label={`تقديم ${SKIP_SECONDS} ثواني`}
+              >
+                <MdForward10 aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="hymn-audio-player__speed"
+                onClick={cycleSpeed}
+                aria-label="سرعة التشغيل"
+              >
+                {playbackRate}×
+              </button>
             </div>
           </div>
         </>
