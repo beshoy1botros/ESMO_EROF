@@ -9,6 +9,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { useBackHandler } from "../hooks/useBackHandler";
+import { useDrawerSwipe } from "../hooks/useDrawerSwipe";
 
 declare module "react" {
   interface HTMLAttributes<T> {
@@ -52,6 +53,7 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [floatingDots, setFloatingDots] = useState<FloatingDot[]>([]);
+  const [dragProgress, setDragProgress] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const firstMobileLinkRef = useRef<HTMLAnchorElement>(null);
@@ -108,6 +110,14 @@ export default function Header() {
 
   // ====== زر الرجوع في الهاتف: يُغلق القائمة الجانبية أولاً ======
   useBackHandler(isMenuOpen, () => setIsMenuOpen(false));
+
+  // ====== سحب القائمة الجانبية: فتح من أي مكان في الصفحة، وقفل بسحبها لبره ======
+  useDrawerSwipe({
+    isOpen: isMenuOpen,
+    drawerRef: menuRef,
+    onDrag: setDragProgress,
+    onSettle: setIsMenuOpen,
+  });
 
   const isActive = (to: string) =>
     to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
@@ -241,6 +251,11 @@ export default function Header() {
               : "opacity-0 pointer-events-none"
           }
         `}
+        style={
+          dragProgress === null
+            ? undefined
+            : { opacity: dragProgress, transition: "none" }
+        }
         onClick={() => setIsMenuOpen(false)}
         aria-hidden="true"
       />
@@ -263,6 +278,11 @@ export default function Header() {
               : "translate-x-full"
           }
         `}
+        style={
+          dragProgress === null
+            ? undefined
+            : { translate: `${(1 - dragProgress) * 100}%`, transition: "none" }
+        }
         inert={!isMenuOpen || undefined}
         role="dialog"
         aria-modal={isMenuOpen}
