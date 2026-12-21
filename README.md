@@ -166,12 +166,14 @@ The app can be installed as a standalone application on any device.
 
 ## 🌍 Offline Support
 
-The Service Worker provides full offline functionality:
+The Service Worker keeps the app usable without a connection:
 
-- **Static Asset Caching** — CSS, JavaScript, fonts, and images are cached on first visit
+- **Static Asset Caching** — CSS, JavaScript, fonts and the app's pages are cached on first visit
 - **Image Caching** — Hymn hazzat images are cached on first view and work offline
-- **Background Sync** — Content updates automatically when the connection is restored
+- **Recording Caching** — Each hymn recording is stored the first time it plays and then plays offline; a recording that was never played needs a connection
 - **Update Notifications** — Users are alerted when a new version is available
+
+Cached content can still be removed by the user clearing site data, or by the browser if persistent storage was refused.
 
 ---
 
