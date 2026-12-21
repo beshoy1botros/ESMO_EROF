@@ -31,12 +31,12 @@
 - **Audio Recordings** — Listen to each hymn as an audio recording, with lock-screen controls that keep playing when the screen is off
 
 ### 🛠️ Technical Highlights
-- **Progressive Web App (PWA)** — Installable on any device, fully functional offline
+- **Progressive Web App (PWA)** — Installable on any device; pages, fonts and hymn hazzat images are cached for offline use, while the recordings stream from Cloudflare R2 and need a connection
 - **High Performance** — Built with React Router v7, TypeScript, and intelligent code splitting
 - **Cloudflare R2 Media Delivery** — Fast and reliable audio delivery via Cloudflare CDN
 - **Responsive UI/UX** — Beautiful, animated interface that adapts to all screen sizes
 - **Full Arabic & RTL Support** — Native right-to-left layout with optimized Arabic fonts
-- **Automatic Dark Mode** — Seamless theme switching based on system preferences
+- **Dark Theme** — One high-contrast dark interface, tuned for reading Arabic and Coptic type in church
 
 ---
 
