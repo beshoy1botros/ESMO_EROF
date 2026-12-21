@@ -31,7 +31,7 @@
 - **Audio Recordings** — Listen to each hymn as an audio recording, with lock-screen controls that keep playing when the screen is off
 
 ### 🛠️ Technical Highlights
-- **Progressive Web App (PWA)** — Installable on any device; pages, fonts and hymn hazzat images are cached for offline use, while the recordings stream from Cloudflare R2 and need a connection
+- **Progressive Web App (PWA)** — Installable on any device; pages, fonts and hymn hazzat images are cached for offline use, and each recording is cached the first time it plays so it plays offline after that
 - **High Performance** — Built with React Router v7, TypeScript, and intelligent code splitting
 - **Cloudflare R2 Media Delivery** — Fast and reliable audio delivery via Cloudflare CDN
 - **Responsive UI/UX** — Beautiful, animated interface that adapts to all screen sizes
