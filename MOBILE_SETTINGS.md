@@ -1,232 +1,54 @@
-# ⚙️ إعدادات تطبيق الألحان القبطية ESMO EROF
+# ⚙️ ملاحظات تقنية: الموبايل و PWA
 
-## 🎯 نظرة عامة
+> الملف ده كان بيوصف "إعدادات التطبيق" ومميزات مش موجودة في الكود أصلاً: إشعارات push، وإشعارات على الساعة، وكاش فيديو، وبحث صوتي، وشاشة إعدادات محفوظة، وترخيص MIT. اتكتب من الأول، وكل سطر فيه متأكد منه من الكود نفسه. اللي مش موجود مكتوب في قسم "مش موجود في البرنامج" عشان محدش يبنى عليه.
 
-هذا الملف يحتوي على جميع الإعدادات والمميزات المتقدمة للتطبيق، مصمم خصيصاً للعمل بكفاءة على الأجهزة المحمولة مع دعم كامل لجميع المميزات الحديثة.
+## ✅ الموجود فعلاً
 
-## 📱 المميزات المتنقلة
+### 1. PWA والتثبيت
+- `public/manifest.json` + `public/sw.js`، والتطبيق بيتثبت على الشاشة الرئيسية.
+- شريط التثبيت (`app/components/AppInstaller.tsx`): بيظهر **مرة واحدة** لكل متصفح، على الموبايل بس (على الكمبيوتر مش بيظهر خالص)، وبعد تفاعل حقيقي: أول لحن يتفتح ويتقفل، أو 30 ثانية تصفح. الرفض ("مش دلوقتي") بيمنع ظهوره تاني.
 
-### 1. PWA (تطبيق ويب تقدمي)
-- ✅ **التثبيت التلقائي**: يدعم التثبيت على الشاشة الرئيسية
-- ✅ **العمل بدون اتصال**: يعمل حتى بدون إنترنت
-- ✅ **إشعارات دفع**: تنبيهات بأحدث الألحان
-- ✅ **تحديثات تلقائية**: تحديثات في الخلفية
+### 2. Service Worker (`public/sw.js`)
+- اسم الكاش بيتغيّر مع كل بناء (`scripts/stamp-sw.mjs` بيحط commit hash مكان `__SW_BUILD_VERSION__`)، فكل نشر بيوصل للزائر حتى لو عنده نسخة قديمة.
+- الصفحات: الشبكة أولاً، ولو مفيش نت بيقدّم من الكاش.
+- صور الهزات: كاش دائم عبر الإصدارات، بحد أقصى 100 ميجابايت وتنظيف LRU.
+- **الصوت في كاش منفصل ودائم** (`esmo-erof-permanent-audio`) مش من كاشات البناء، فالتحديث مش بيمسح الألحان اللي اتخزنت.
+- **التسجيل بيتخزن أول تشغيل**: المتصفح بيطلب الصوت بـ Range والبث العادي شغال زي ما هو، والـ worker بيبعت للشبكة طلب تاني كامل ويخزنه. الرد من الكاش بيتقطّع 206 لو الطلب كان Range (Safari بيرفض 200 على طلب Range).
+- **ملف اتغيّر على السيرفر**: مع كل تشغيل وانت متصل، بيتبعت طلب شرطي بالـ ETag؛ لو رجع 200 بيتخزن الجديد، ولو 304 القديم بيفضل. من غير نت، المخزن بيشتغل علطول.
+- كاشات البناء (static/fonts) بتتمسح عند التحديث؛ كاش الصور بيفضل.
 
-### 2. التوافق مع الأجهزة
-- ✅ **iPhone/iPad**: دعم كامل لجميع مميزات iOS
-- ✅ **Android**: دعم كامل لجميع مميزات Android
-- ✅ **الأجهزة اللوحية**: واجهة متجاوبة لجميع الأحجام
-- ✅ **ساعات ذكية**: إشعارات على الساعة الذكية
+### 3. التسجيلات الصوتية
+- المصدر: Cloudflare R2. الرابط الأساسي في `app/utils/audioConfig.ts`، وينفع يتغيّر بمتغير `VITE_MELODY_AUDIO_BASE_URL` وقت البناء.
+- نمط المسار: `melodies/<stage>/<level>/<number>.mp3` (مثال `melodies/middle/second/3.mp3`).
+- نمط ألحان صفحة الطقس: `melodies/preparatory/<stage>/<number>.mp3`.
+- المشغل (`app/components/AudioPlayer.tsx`): تشغيل/إيقاف، شريط تقدم، ±10 ثواني، سرعات 0.75× و1× و1.25× و1.5× و2×، وMedia Session (شاشة القفل ومركز التحكم).
+- لو الملف مش موجود أو النت فصل: رسالة "التسجيل الصوتي مش موجود أو مش بيتحمّل" وزرار "إعادة المحاولة" — وده بيحصل بس لو اللحن ما اتسمعش قبل كده على الجهاز.
+- التخزين الدائم (`navigator.storage.persist()`) بيتطلب من `app/root.tsx` أول ما البرنامج يفتح، ولو اترفض البرنامج بيكمل عادي والمتصفح ممكن يمسح الكاش لو المساحة قلت.
 
-### 3. الأداء المحسن
-- ✅ **تحميل سريع**: أقل من 3 ثوانٍ
-- ✅ **ذاكرة تخزين ذكية**: تخزين مؤقت ذكي
-- ✅ **توفير البيانات**: وضع خاص لتوفير البيانات
-- ✅ **توفير البطارية**: تحسين استهلاك البطارية
+### 4. التخزين على الجهاز
+- `localStorage`: أعلام التثبيت بس — `esmo-erof-app-installed`، `esmo-erof-install-dismissed`، `esmo-erof-install-shown`.
+- `sessionStorage`: آخر مرحلة ومستوى ولحن مفتوح (`esmo-melodies-hymn`) وموضع التمرير (`esmo-melodies-lyrics-scroll`).
+- **إعدادات العرض مش محفوظة**: اللغات المفتوحة وحجم الخط بيرجعوا للافتراضي مع كل تحميل صفحة (حجم 12px والتلات لغات مفتوحة).
 
-## 🎨 التصميم والواجهة
+### 5. إعدادات العرض (داخل شاشة اللحن)
+- اللغات: عربي / قبطي معرّب / قبطي — تلاتة مستقلة، وآخر لغة مفتوحة مش بتتقفل.
+- حجم الخط: سلايدر من 10px لحد `20 + 2 × (عدد اللغات المقفولة)`، يعني 20px بالتلات لغات و24px بلغة واحدة.
 
-### 1. الوضع المظلم التلقائي
-```css
-@media (prefers-color-scheme: dark) {
-  :root {
-    --mobile-background: #0f172a;
-    --mobile-surface: #1e293b;
-    --mobile-text: #f1f5f9;
-  }
-}
-```
+### 6. الإيماءات والقائمة
+- القائمة الجانبية على الموبايل (أقل من 768px): سحب لليسار في أي مكان في الصفحة يفتحها، سحب لليمين جواها يقفلها (`app/hooks/useDrawerSwipe.ts`). السحب مش بيتاخد من السلايدرز ولا من العناصر اللي بتسكرول أفقي.
+- الإغلاق كمان بالضغط برا القائمة أو بزر الرجوع في الأندرويد.
 
-### 2. أحجام متجاوبة
-- ✅ **خطوط متجاوبة**: `clamp(14px, 4vw, 18px)`
-- ✅ **أزرار لمسية**: الحد الأدنى 44×44 بكسل
-- ✅ **مسافات متجاوبة**: تتكيف مع حجم الشاشة
-- ✅ **زوايا مقوسة**: متناسبة مع التصميم
+## ❌ مش موجود في البرنامج
 
-### 3. إيماءات اللمس
-- ✅ **السحب لليمين**: فتح القائمة
-- ✅ **السحب لليسار**: إغلاق القائمة/التالي
-- ✅ **السحب لأعلى**: التمرير لأعلى
-- ✅ **السحب لأسفل**: التحديث أو إظهار الشريط
+- إشعارات push أو إشعارات على الساعة الذكية.
+- كاش فيديو أو تشغيل فيديو (البرنامج صوتي بالكامل).
+- بحث صوتي.
+- شاشة إعدادات محفوظة (حجم خط أو ثيم أو لغة محفوظين).
+- حسابات أو تسجيل دخول.
+- ملف ترخيص في الريبو.
 
-## 🔧 المميزات التقنية
+## 🧪 اختبار سريع
 
-### 1. Service Worker
-```javascript
-// دعم شامل للعمل بدون اتصال
-const CACHE_VERSION = "esmo-erof-v4";
-const STATIC_CACHE = `${CACHE_VERSION}-static`;
-const FONT_CACHE = `${CACHE_VERSION}-fonts`;
-const IMAGE_CACHE = `${CACHE_VERSION}-images`;
-const VIDEO_CACHE = `${CACHE_VERSION}-videos`;
-```
-
-### 2. البحث الصوتي
-```javascript
-// دعم البحث الصوتي باللغة العربية
-this.recognition = new SpeechRecognition();
-this.recognition.lang = 'ar-SA';
-this.recognition.continuous = false;
-```
-
-### 3. الإشعارات الذكية
-```javascript
-// إشعارات دفع مع دعم كامل
-navigator.serviceWorker.ready.then(registration => {
-  return registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: this.urlBase64ToUint8Array('YOUR_PUBLIC_VAPID_KEY')
-  });
-});
-```
-
-## 🚀 الإعدادات المتقدمة
-
-### 1. إعدادات العرض
-```javascript
-const settings = {
-  fontSize: 'medium', // small, medium, large, x-large
-  theme: 'auto', // light, dark, auto
-  language: 'ar', // ar, cop, en
-  textAlign: 'justify', // left, right, center, justify
-  lineHeight: 1.6, // 1.2 - 2.0
-};
-```
-
-### 2. إعدادات الصوت
-```javascript
-const audioSettings = {
-  autoPlay: true,
-  quality: 'high', // low, medium, high
-  volume: 0.8, // 0.0 - 1.0
-  playbackRate: 1.0, // 0.5 - 2.0
-  loop: false,
-};
-```
-
-### 3. إعدادات الإشعارات
-```javascript
-const notificationSettings = {
-  prayerTimes: true,
-  dailyHymn: true,
-  newContent: true,
-  updates: true,
-  quietHours: {
-    enabled: true,
-    start: '22:00',
-    end: '07:00'
-  }
-};
-```
-
-## 📊 التحليلات والأداء
-
-### 1. مؤشرات الأداء
-- ⏱️ **وقت التحميل**: < 3 ثوانٍ
-- 📱 **حجم التطبيق**: < 5 ميجابايت
-- 🔋 **استهلاك البطارية**: < 2% في الساعة
-- 📡 **استهلاك البيانات**: < 10 ميجابايت في اليوم
-
-### 2. متطلبات النظام
-- 📱 **iOS**: 12.0 أو أحدث
-- 🤖 **Android**: 6.0 أو أحدث
-- 🌐 **المتصفح**: Chrome 80+, Safari 13+, Firefox 75+
-- 📶 **الإنترنت**: 3G أو أعلى (يوصى بـ 4G/WiFi)
-
-## 🔧 أدوات التطوير
-
-### 1. ملفات الاختبار
-- ✅ **اختبار التوافق**: `npm run dev` ثم فتح الموقع على الجهاز المحمول أو أدوات المحاكاة في المتصفح
-- ✅ **اختبار الأداء**: أدوات Lighthouse
-- ✅ **اختبار PWA**: أدوات Chrome DevTools
-- ✅ **اختبار الإمكانية**: WAVE Accessibility Tool
-
-### 2. أدوات التصحيح
-```javascript
-// تفعيل وضع التصحيح
-window.DEBUG_MODE = true;
-
-// عرض معلومات التصحيح
-console.log('Device Info:', {
-  isMobile: mobileFeatures.isMobile,
-  isStandalone: mobileFeatures.isStandalone,
-  isIOS: mobileFeatures.isIOS,
-  isAndroid: mobileFeatures.isAndroid,
-  screenSize: `${window.innerWidth}x${window.innerHeight}`,
-  pixelRatio: window.devicePixelRatio
-});
-```
-
-## 🛠️ حل المشكلات
-
-### 1. مشاكل التثبيت
-```bash
-# مسح ذاكرة التخزين المؤقت
-Settings > Apps > ESMO EROF > Storage > Clear Cache
-
-# إعادة التثبيت
-1. حذف التطبيق
-2. إعادة التحميل من المتصفح
-3. التثبيت مرة أخرى
-```
-
-### 2. مشاكل الأداء
-```javascript
-// فحص استخدام الذاكرة
-if ('storage' in navigator && 'estimate' in navigator.storage) {
-  navigator.storage.estimate().then(estimate => {
-    console.log(`Storage used: ${(estimate.usage / estimate.quota * 100).toFixed(2)}%`);
-  });
-}
-```
-
-### 3. مشاكل الإشعارات
-```javascript
-// فحص حالة الإشعارات
-Notification.permission.then(permission => {
-  console.log('Notification permission:', permission);
-});
-```
-
-## 📚 الوثائق الإضافية
-
-### 1. روابط مفيدة
-- [PWA Documentation](https://web.dev/progressive-web-apps/)
-- [Service Worker API](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API)
-- [Web App Manifest](https://developer.mozilla.org/en-US/docs/Web/Manifest)
-- [Push API](https://developer.mozilla.org/en-US/docs/Web/API/Push_API)
-
-### 2. معايير الوصول
-- ✅ **WCAG 2.1**: مستوى AA
-- ✅ **Section 508**: متوافق بالكامل
-- ✅ **ARIA**: علامات واضحة
-- ✅ **Keyboard Navigation**: دعم كامل
-
-## 🤝 المساهمة
-
-للمساهمة في تطوير التطبيق:
-
-1. 🍴 **Fork** المشروع
-2. 🌿 **Create** فرع جديد
-3. 💻 **Code** التحسينات
-4. 🧪 **Test** على الأجهزة المحمولة
-5. 📤 **Submit** طلب السحب
-
-## 📄 الترخيص
-
-هذا المشروع مرخص تحت **MIT License** - انظر ملف [LICENSE](LICENSE) للتفاصيل.
-
-## 🙏 الشكر والتقدير
-
-- **الله المبارك** على نعمة التكنولولوجيا
-- **الكنيسة القبطية الأرثوذكسية** على حفظ التراث
-- **المطورين** المساهمين في المشروع
-- **المستخدمين** الذين يشاركون في التحسين
-
----
-
-<div align="center">
-  <strong>صُنع بحب ❤️ لخدمة الكنيسة القبطية الأرثوذكسية</strong>
-  <br>
-  <em>"فَلْيَخْرُجِ الْمُنَادِي وَلْيَصْرُخْ فِي أُذُنِ الشَّعْبِ"</em>
-</div>
+- `npm run dev` وافتح الموقع من الموبايل على نفس الشبكة.
+- PWA: DevTools ← Application ← Manifest / Service Workers.
+- الأوفلاين: شغّل لحن مرة وانت متصل (يتخزن)، وبعدين من DevTools فعّل Offline واعمل reload وشغّله تاني — المفروض يشتغل من الكاش.

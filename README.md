@@ -31,12 +31,12 @@
 - **Audio Recordings** — Listen to each hymn as an audio recording, with lock-screen controls that keep playing when the screen is off
 
 ### 🛠️ Technical Highlights
-- **Progressive Web App (PWA)** — Installable on any device, fully functional offline
+- **Progressive Web App (PWA)** — Installable on any device; pages, fonts and hymn hazzat images are cached for offline use, and each recording is cached the first time it plays so it plays offline after that
 - **High Performance** — Built with React Router v7, TypeScript, and intelligent code splitting
 - **Cloudflare R2 Media Delivery** — Fast and reliable audio delivery via Cloudflare CDN
 - **Responsive UI/UX** — Beautiful, animated interface that adapts to all screen sizes
 - **Full Arabic & RTL Support** — Native right-to-left layout with optimized Arabic fonts
-- **Automatic Dark Mode** — Seamless theme switching based on system preferences
+- **Dark Theme** — One high-contrast dark interface, tuned for reading Arabic and Coptic type in church
 
 ---
 
@@ -166,12 +166,14 @@ The app can be installed as a standalone application on any device.
 
 ## 🌍 Offline Support
 
-The Service Worker provides full offline functionality:
+The Service Worker keeps the app usable without a connection:
 
-- **Static Asset Caching** — CSS, JavaScript, fonts, and images are cached on first visit
+- **Static Asset Caching** — CSS, JavaScript, fonts and the app's pages are cached on first visit
 - **Image Caching** — Hymn hazzat images are cached on first view and work offline
-- **Background Sync** — Content updates automatically when the connection is restored
+- **Recording Caching** — Each hymn recording is stored the first time it plays and then plays offline; a recording that was never played needs a connection
 - **Update Notifications** — Users are alerted when a new version is available
+
+Cached content can still be removed by the user clearing site data, or by the browser if persistent storage was refused.
 
 ---
 

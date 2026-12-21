@@ -302,6 +302,16 @@ export function prewarmImagesPriority(urls: string[]): void {
   prewarmImages(urls, { priority: "high" });
 }
 
+// ─── تخزين التسجيلات الصوتية ─────────────────────────────────────────────────
+
+/**
+ * ✅ تخزين تسجيل صوتي على الجهاز بعد أول تشغيل، عشان يشتغل بدون نت بعد كده
+ */
+export function cacheAudioForOffline(url: string): void {
+  if (!url) return;
+  postMessage({ type: "CACHE_AUDIO", url });
+}
+
 /** ✅ Fallback متوازي عند غياب Service Worker */
 async function prewarmFallback(urls: string[]): Promise<void> {
   const CONCURRENT = navigator.onLine ? 3 : 0;

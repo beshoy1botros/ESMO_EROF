@@ -26,11 +26,15 @@ const CACHE_VERSION = `esmo-erof-stable-${BUILD_VERSION}`;
 // كاش المحتوى — بيفضل عبر الإصدارات (صور الهزات اللي اتحمّلت)
 const IMAGE_CACHE = "esmo-erof-permanent-images";
 
+// كاش التسجيلات الصوتية — بيفضل عبر الإصدارات كمان: التسجيل اللي المستخدم
+// سمعه مرة يفضل متاح بدون نت حتى بعد ما ينزل تحديث للبرنامج.
+const AUDIO_CACHE = "esmo-erof-permanent-audio";
+
 // كاشات البناء — اسمها بيتغيّر مع كل إصدار وبتتمسح عند التحديث
 const STATIC_CACHE = `esmo-erof-static-${BUILD_VERSION}`;
 const FONT_CACHE = `esmo-erof-fonts-${BUILD_VERSION}`;
 
-const VALID_CACHES = [STATIC_CACHE, FONT_CACHE, IMAGE_CACHE];
+const VALID_CACHES = [STATIC_CACHE, FONT_CACHE, IMAGE_CACHE, AUDIO_CACHE];
 
 // كل الكاشات اللي بتخص التطبيق — التنطيف ميمسحش كاشات تانية على نفس الدومين
 const CACHE_PREFIX = "esmo-erof-";
@@ -322,6 +326,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(handleFontRequest(request));
     return;
   }
+  if (isAudioRequest(request)) {
+    event.respondWith(handleAudioRequest(request));
+    return;
+  }
   if (isImageRequest(request)) {
     event.respondWith(handleImageRequest(request));
     return;
@@ -422,6 +430,161 @@ async function handleFontRequest(request) {
     return response;
   } catch {
     return new Response(null, { status: 503 });
+  }
+}
+
+// ─── التسجيلات الصوتية — تتخزن أول تشغيل وتشتغل من الكاش بعد كده ───────────────
+
+/**
+ * مفتاح الكاش: نفس الرابط بدون هيدر Range.
+ * المتصفح بيطلب الصوت بـ Range، ولو خزّناه بالطلب الأصلي مش هيتطابق
+ * مع أي طلب تاني، فبنستخدم مفتاح ثابت.
+ */
+function audioCacheKey(url) {
+  return new Request(url, { mode: "cors", credentials: "omit" });
+}
+
+async function handleAudioRequest(request) {
+  const cache = await caches.open(AUDIO_CACHE);
+  const key = audioCacheKey(request.url);
+  const cached = await cache.match(key, { ignoreVary: true });
+
+  if (cached) {
+    idbPut(AUDIO_CACHE, request.url);
+    // لو فيه نت: نتأكد في الخلفية إن الملف ما اتغيّرش على السيرفر
+    if (navigator.onLine) revalidateAudio(key, cached);
+    return sliceCachedAudio(cached, request);
+  }
+
+  // مش متخزن: نمرر الطلب للشبكة زي ما هو (البث العادي)
+  try {
+    return await fetch(request);
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
+
+/**
+ * الرد المتخزن كامل، والطلب ممكن يكون Range. بنقطعه بنفسنا ونرد 206
+ * عشان Safari على الآيفون ما يقبلش 200 على طلب Range.
+ */
+async function sliceCachedAudio(cached, request) {
+  const range = request.headers.get("range");
+  if (!range) return cached;
+
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!match) return cached;
+
+  let body;
+  try {
+    body = await cached.clone().arrayBuffer();
+  } catch {
+    // رد opaque مينفعش يتقرأ — بنرجّعه زي ما هو
+    return cached;
+  }
+
+  const total = body.byteLength;
+  const startRaw = match[1];
+  const endRaw = match[2];
+  let start = startRaw ? parseInt(startRaw, 10) : 0;
+  let end = endRaw ? parseInt(endRaw, 10) : total - 1;
+
+  // "bytes=-500" معناها آخر 500 بايت
+  if (!startRaw && endRaw) {
+    start = Math.max(total - parseInt(endRaw, 10), 0);
+    end = total - 1;
+  }
+
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start < 0 ||
+    start >= total ||
+    start > end
+  ) {
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": `bytes */${total}` },
+    });
+  }
+
+  end = Math.min(end, total - 1);
+  const chunk = body.slice(start, end + 1);
+
+  return new Response(chunk, {
+    status: 206,
+    statusText: "Partial Content",
+    headers: {
+      "Content-Type": cached.headers.get("content-type") || "audio/mpeg",
+      "Content-Length": String(chunk.byteLength),
+      "Content-Range": `bytes ${start}-${end}/${total}`,
+      "Accept-Ranges": "bytes",
+    },
+  });
+}
+
+const audioRevalidating = new Set();
+
+/**
+ * تحديث نسخة مخزنة لو الملف اتغيّر على السيرفر (طلب شرطي بالـ ETag).
+ * النتيجة: اللي اتخزن بيتبدل بالجديد، والملف اللي ما اتغيّرش بيتساب زي ما هو.
+ */
+function revalidateAudio(key, cached) {
+  const url = key.url;
+  const etag = cached.headers.get("etag");
+  if (!etag || audioRevalidating.has(url)) return;
+
+  audioRevalidating.add(url);
+  fetch(
+    new Request(url, {
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      headers: { "If-None-Match": etag },
+    }),
+  )
+    .then(async (response) => {
+      if (!response.ok) return; // 304 أو خطأ: النسخة المخزنة سليمة
+      const cache = await caches.open(AUDIO_CACHE);
+      await cache.put(key, response);
+    })
+    .catch(() => {})
+    .finally(() => audioRevalidating.delete(url));
+}
+
+const audioCaching = new Set();
+
+/**
+ * تحميل التسجيل كامل وتخزينه — بيتنادى أول ما المستخدم يشغّل اللحن.
+ * مابيعطّلش التشغيل: التشغيل شغال من الشبكة في نفس الوقت.
+ */
+async function cacheAudio(url) {
+  if (!url || audioCaching.has(url)) return;
+  audioCaching.add(url);
+
+  try {
+    const cache = await caches.open(AUDIO_CACHE);
+    const key = audioCacheKey(url);
+    if (await cache.match(key, { ignoreVary: true })) return;
+
+    const response = await fetch(
+      new Request(url, { mode: "cors", credentials: "omit", cache: "no-store" }),
+    );
+    if (!response.ok) return;
+
+    const size = Number(response.headers.get("content-length") || 0);
+    if (size && !(await isWithinQuota(size))) {
+      console.log("[SW] مفيش مساحة كافية لتخزين التسجيل:", url);
+      return;
+    }
+
+    await cache.put(key, response);
+    await idbPut(AUDIO_CACHE, url);
+    console.log("[SW] اتخزن التسجيل للاستخدام بدون إنترنت:", url);
+  } catch {
+    // الكاش ما كمّلش — التشغيل نفسه مش متأثر
+  } finally {
+    audioCaching.delete(url);
   }
 }
 
@@ -618,6 +781,13 @@ self.addEventListener("message", (event) => {
       break;
     }
 
+    // ✅ تخزين تسجيل صوتي أول ما يتشغّل، عشان يشتغل بدون نت بعد كده
+    case "CACHE_AUDIO": {
+      const url = typeof data.url === "string" ? data.url : "";
+      if (url) event.waitUntil(cacheAudio(url));
+      break;
+    }
+
     default:
       break;
   }
@@ -625,6 +795,10 @@ self.addEventListener("message", (event) => {
 
 // ─── دوال مساعدة ──────────────────────────────────────────────────────────────
 
+function isAudioRequest(req) {
+  if (req.destination === "audio") return true;
+  return /\.(mp3|m4a|aac|ogg)(\?|$)/i.test(req.url);
+}
 function isImageRequest(req) {
   return /\.(jpg|jpeg|png|webp|gif|svg|ico|avif)(\?|$)/i.test(req.url);
 }

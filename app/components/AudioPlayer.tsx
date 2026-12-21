@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MdForward10, MdReplay10 } from "react-icons/md";
+import { cacheAudioForOffline } from "../utils/swClient";
 
 interface AudioPlayerProps {
   /** رابط ملف التسجيل الصوتي */
@@ -65,6 +66,14 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
     } else {
       audio.pause();
     }
+  }, []);
+
+  // أول تشغيل للتسجيل → نطلب من الـ service worker يخزنه، عشان يشتغل بدون نت بعد كده
+  const cacheRequestedFor = useRef<string | null>(null);
+  const requestAudioCache = useCallback((url?: string) => {
+    if (!url || cacheRequestedFor.current === url) return;
+    cacheRequestedFor.current = url;
+    cacheAudioForOffline(url);
   }, []);
 
   const seekBy = useCallback((seconds: number) => {
@@ -223,7 +232,10 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
             onTimeUpdate={(event) =>
               setCurrentTime(event.currentTarget.currentTime)
             }
-            onPlay={() => setIsPlaying(true)}
+            onPlay={() => {
+              setIsPlaying(true);
+              requestAudioCache(src);
+            }}
             onPause={() => setIsPlaying(false)}
             onEnded={() => {
               setIsPlaying(false);
