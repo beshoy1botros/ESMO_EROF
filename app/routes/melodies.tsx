@@ -170,6 +170,8 @@ export default function MelodiesPage() {
 
   // ====== شبكة المراحل وبيلز المستوى بيتطووا بعد الاختيار ======
   const [pickerOpen, setPickerOpen] = useState(true);
+  // اختيار المرحلة/المستوى من جوه شاشة اللحن
+  const [modalPickerOpen, setModalPickerOpen] = useState(false);
 
   const [showControlsPanel, setShowControlsPanel] = useState(false);
   // ====== Ref للإغلاق الذكي عند النقر خارج القائمة ======
@@ -364,6 +366,7 @@ export default function MelodiesPage() {
   const handleStageChange = useCallback((newStage: StageKey) => {
     setStage(newStage);
     setPickerOpen(false);
+    setModalPickerOpen(false);
     setLevel(newStage === StageKey.WeddingOfCana ? "الأول" : "");
     setFullscreenLyrics(null);
     pendingRestoreRef.current = null;
@@ -374,7 +377,11 @@ export default function MelodiesPage() {
   const handleLevelChange = useCallback((newLevel: string) => {
     setLevel(newLevel);
     setPickerOpen(false);
+    setModalPickerOpen(false);
+    setFullscreenLyrics(null);
     pendingRestoreRef.current = null;
+    clearSessionState(STORAGE_KEYS.hymn);
+    clearSessionState(STORAGE_KEYS.lyricsScroll);
   }, []);
 
   const handleLyricsScroll = useCallback(
@@ -416,6 +423,7 @@ export default function MelodiesPage() {
     setFullscreenLyrics(null);
     window.dispatchEvent(new Event("esmo-melody-closed"));
     setShowControlsPanel(false);
+    setModalPickerOpen(false);
     clearSessionState(STORAGE_KEYS.hymn);
     clearSessionState(STORAGE_KEYS.lyricsScroll);
   }, []);
@@ -825,9 +833,16 @@ export default function MelodiesPage() {
             </div>
 
             <div className="hymn-modal-heading">
-              <p className="hymn-modal-heading__stage">
+              <button
+                type="button"
+                className="hymn-modal-heading__stage hymn-modal-heading__stage--button"
+                onClick={() => setModalPickerOpen((open) => !open)}
+                aria-expanded={modalPickerOpen}
+                aria-label="تغيير المرحلة أو المستوى"
+              >
                 {selectedStageLabel} - {level}
-              </p>
+                <span aria-hidden="true">▾</span>
+              </button>
               <h2>{fullscreenLyrics.title}</h2>
             </div>
 
@@ -839,6 +854,61 @@ export default function MelodiesPage() {
               ✕
             </button>
           </header>
+          {/* اختيار المرحلة والمستوى من جوه شاشة اللحن — نفس شبكة المكتبة */}
+          {modalPickerOpen && (
+            <div className="modal-stage-picker animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-3">
+                {STAGE_CARDS.map((item, index, allStages) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      if (item.key === stage) {
+                        setModalPickerOpen(false);
+                        return;
+                      }
+                      handleStageChange(item.key);
+                    }}
+                    className={`p-3 rounded-xl border-2 transition-all font-bold ${getStageCardSpan(
+                      index,
+                      allStages.length
+                    )} ${
+                      stage === item.key
+                        ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
+                        : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {stage && stage !== StageKey.WeddingOfCana && (
+                <div className="flex flex-wrap gap-4 justify-center">
+                  {levels.map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => {
+                        if (lvl === level) {
+                          setModalPickerOpen(false);
+                          return;
+                        }
+                        handleLevelChange(lvl);
+                      }}
+                      className={`px-8 py-2.5 rounded-full border-2 font-bold transition-all ${
+                        level === lvl
+                          ? "bg-blue-600 border-blue-400 shadow-lg"
+                          : "bg-slate-800 border-slate-600/70 hover:border-slate-400"
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {/* ============================================================
               نهاية الهيدر
           ============================================================ */}
