@@ -293,6 +293,8 @@ export default function PreparatoryPage() {
   const [isHazzatZoomed, setIsHazzatZoomed] = useState(false);
   // ====== شبكة المراحل بتتطوى بعد الاختيار ======
   const [pickerOpen, setPickerOpen] = useState(true);
+  // اختيار المرحلة من جوه شاشة اللحن
+  const [modalPickerOpen, setModalPickerOpen] = useState(false);
 
   const [showControlsPanel, setShowControlsPanel] = useState(false);
 
@@ -441,6 +443,9 @@ export default function PreparatoryPage() {
   const handleStageSelect = useCallback((stageKey: string) => {
     setSelectedStage(stageKey);
     setPickerOpen(false);
+    setModalPickerOpen(false);
+    setFullscreenLyrics(null);
+    setShowControlsPanel(false);
     setViewMode("videos");
     pendingRestoreRef.current = null;
     clearSessionState(STORAGE_KEYS.hymn);
@@ -466,6 +471,7 @@ export default function PreparatoryPage() {
   const closeLyricsModal = useCallback(() => {
     setFullscreenLyrics(null);
     setShowControlsPanel(false);
+    setModalPickerOpen(false);
     clearSessionState(STORAGE_KEYS.hymn);
     clearSessionState(STORAGE_KEYS.lyricsScroll);
   }, []);
@@ -929,9 +935,16 @@ export default function PreparatoryPage() {
             </div>
 
             <div className="hymn-modal-heading">
-              <p className="hymn-modal-heading__stage">
+              <button
+                type="button"
+                className="hymn-modal-heading__stage hymn-modal-heading__stage--button"
+                onClick={() => setModalPickerOpen((open) => !open)}
+                aria-expanded={modalPickerOpen}
+                aria-label="تغيير المرحلة"
+              >
                 {selectedStageLabel || "التمهيدي"}
-              </p>
+                <span aria-hidden="true">▾</span>
+              </button>
               <h2>{fullscreenLyrics.title}</h2>
             </div>
 
@@ -943,6 +956,33 @@ export default function PreparatoryPage() {
               ✕
             </button>
           </header>
+          {/* اختيار المرحلة من جوه شاشة اللحن — نفس شبكة التمهيدي */}
+          {modalPickerOpen && (
+            <div className="modal-stage-picker animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {STAGES.map((stage) => (
+                  <button
+                    key={stage.key}
+                    type="button"
+                    onClick={() => {
+                      if (stage.key === selectedStage) {
+                        setModalPickerOpen(false);
+                        return;
+                      }
+                      handleStageSelect(stage.key);
+                    }}
+                    className={`p-3 rounded-xl border-2 transition-all font-bold ${
+                      selectedStage === stage.key
+                        ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
+                        : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
+                    }`}
+                  >
+                    {stage.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {/* ============================================================
               نهاية الهيدر
           ============================================================ */}
