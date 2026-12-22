@@ -1042,7 +1042,7 @@ export default function PreparatoryPage() {
                             }`}
                             style={
                               {
-                                "--font-size": `${fontSize + 3}px`,
+                                "--font-size": `${fontSize}px`,
                               } as React.CSSProperties & {
                                 "--font-size": string;
                               }
