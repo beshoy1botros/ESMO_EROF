@@ -52,7 +52,7 @@ export default function Home() {
           </div>
 
           {/* النصوص الوصفية */}
-          <div className="space-y-5 sm:space-y-6 mb-8 sm:mb-12">
+          <div className="glass-card-dark mb-8 sm:mb-12 px-5 sm:px-8 py-6 sm:py-8 space-y-5 sm:space-y-6">
             {verses.map((v, i) => (
               <p
                 key={i}

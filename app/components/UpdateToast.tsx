@@ -36,7 +36,7 @@ export function UpdateToast({
 
   return (
     <div
-      className={`fixed bottom-6 left-1/2 transform -translate-x-1/2 transition-all duration-300 ${
+      className={`fixed bottom-24 left-1/2 transform -translate-x-1/2 transition-all duration-300 ${
         isShowing
           ? "opacity-100 translate-y-0"
           : "opacity-0 translate-y-2 pointer-events-none"

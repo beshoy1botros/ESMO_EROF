@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toArabicDigits } from "../utils/arabicNumerals";
 import { MdForward10, MdReplay10 } from "react-icons/md";
 import { cacheAudioForOffline } from "../utils/swClient";
 
@@ -18,12 +19,12 @@ const SKIP_SECONDS = 10;
 const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 function formatTime(value: number) {
-  if (!Number.isFinite(value)) return "0:00";
+  if (!Number.isFinite(value)) return toArabicDigits("0:00");
   const minutes = Math.floor(value / 60);
   const seconds = Math.floor(value % 60)
     .toString()
     .padStart(2, "0");
-  return `${minutes}:${seconds}`;
+  return toArabicDigits(`${minutes}:${seconds}`);
 }
 
 export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) {

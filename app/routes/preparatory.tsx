@@ -19,6 +19,7 @@ import {
   saveSessionState,
 } from "../utils/sessionState";
 import { useBackHandler } from "../hooks/useBackHandler";
+import { toArabicDigits } from "../utils/arabicNumerals";
 
 // ====== مفتاح استعادة اللحن المفتوح بعد التحديث ======
 const STORAGE_KEYS = {
@@ -522,14 +523,14 @@ export default function PreparatoryPage() {
 
           <div className="max-w-6xl mx-auto px-4">
             {/* Stage Tabs */}
-            <div className="flex flex-wrap justify-center gap-3 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
               {STAGES.map((stage) => (
                 <button
                   key={stage.key}
                   onClick={() => handleStageSelect(stage.key)}
                   className={`px-5 py-3 rounded-xl font-bold text-sm md:text-base transition-all border-2 ${
                     selectedStage === stage.key
-                      ? "bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/20 scale-105"
+                      ? "bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/20"
                       : "bg-gray-900 border-gray-700 hover:border-blue-500/50 hover:bg-gray-800 text-gray-300"
                   }`}
                 >
@@ -588,7 +589,7 @@ export default function PreparatoryPage() {
                     aria-label={`عرض كلمات اللحن: ${video.title}`}
                   >
                     <span className="hymn-list-item__number" aria-hidden="true">
-                      {index + 1}
+                      {toArabicDigits(index + 1)}
                     </span>
                     <span className="hymn-list-item__body">
                       <span className="hymn-list-item__title">
@@ -838,7 +839,9 @@ export default function PreparatoryPage() {
                         <div className="display-settings__row display-settings__row--font">
                           <div className="display-settings__row-head">
                             <span className="display-settings__label">حجم الخط</span>
-                            <span className="display-settings__value">{fontSize}px</span>
+                            <span className="display-settings__value">
+                              {toArabicDigits(fontSize)}px
+                            </span>
                           </div>
                           <div className="font-size-control">
                             <span className="font-size-control__small">A-</span>

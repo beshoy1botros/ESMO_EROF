@@ -20,6 +20,7 @@ import {
   saveSessionState,
 } from "../utils/sessionState";
 import { useBackHandler } from "../hooks/useBackHandler";
+import { toArabicDigits } from "../utils/arabicNumerals";
 
 // ====== مفتاح استعادة اللحن المفتوح بعد التحديث ======
 const STORAGE_KEYS = {
@@ -550,7 +551,7 @@ export default function MelodiesPage() {
                   aria-label={`عرض كلمات اللحن: ${v.title}`}
                 >
                   <span className="hymn-list-item__number" aria-hidden="true">
-                    {index + 1}
+                    {toArabicDigits(index + 1)}
                   </span>
                   <span className="hymn-list-item__body">
                     <span className="hymn-list-item__title">{v.title}</span>
@@ -769,7 +770,9 @@ export default function MelodiesPage() {
                         <div className="display-settings__row display-settings__row--font">
                           <div className="display-settings__row-head">
                             <span className="display-settings__label">حجم الخط</span>
-                            <span className="display-settings__value">{fontSize}px</span>
+                            <span className="display-settings__value">
+                              {toArabicDigits(fontSize)}px
+                            </span>
                           </div>
                           <div className="font-size-control">
                             <button
