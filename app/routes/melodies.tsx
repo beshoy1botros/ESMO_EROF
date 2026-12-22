@@ -58,6 +58,16 @@ function getMelodyAudioSrc(
   return getMelodyAudioUrl(stage, englishLevel, index + 1);
 }
 
+/**
+ * تسع مراحل: الكارت الأخير مايفضلش لوحده في صف فاضي.
+ * على الموبايل (عمودين) بياخد عرض الصف كله، وعلى ٣ أعمدة (٩ ÷ ٣)
+ * كل كارت في عموده، وعلى ٥ أعمدة بياخد عمودين فيكمّل الصف التاني.
+ */
+function getStageCardSpan(index: number, total: number): string {
+  if (index !== total - 1) return "";
+  return "col-span-2 md:col-span-1 lg:col-span-2";
+}
+
 function getVideos(stageData: LevelVideos | null, levelLabel: string): Video[] {
   if (!stageData || !levelLabel) return [];
   const englishLevel = mapArabicToEnglishLevel(levelLabel);
@@ -457,14 +467,17 @@ export default function MelodiesPage() {
                 { key: StageKey.University, label: "جامعة" },
                 { key: StageKey.Servants, label: "خدام وخادمات" },
                 { key: StageKey.WeddingOfCana, label: "عرس قانا الجليل" },
-              ].map((item) => (
+              ].map((item, index, allStages) => (
                 <button
                   key={item.key}
                   onClick={() => handleStageChange(item.key)}
-                  className={`p-4 rounded-xl border-2 transition-all font-bold ${
+                  className={`p-4 rounded-xl border-2 transition-all font-bold ${getStageCardSpan(
+                    index,
+                    allStages.length
+                  )} ${
                     stage === item.key
                       ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
-                      : "bg-gray-900 border-gray-800 hover:border-gray-600"
+                      : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
                   }`}
                 >
                   {item.label}
@@ -481,8 +494,8 @@ export default function MelodiesPage() {
                     onClick={() => handleLevelChange(lvl)}
                     className={`px-10 py-3 rounded-full border-2 font-bold transition-all ${
                       level === lvl
-                        ? "bg-green-600 border-green-400"
-                        : "bg-gray-800 border-gray-700"
+                        ? "bg-blue-600 border-blue-400 shadow-lg"
+                        : "bg-slate-800 border-slate-600/70 hover:border-slate-400"
                     }`}
                   >
                     {lvl}
