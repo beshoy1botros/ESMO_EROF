@@ -1143,7 +1143,7 @@ export default function PreparatoryPage() {
                 {hazzatImagesCount > 0 && (
                   <div className="mt-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <div className="bg-gradient-to-r from-purple-900/30 to-yellow-900/30 border border-purple-500/30 rounded-xl p-4 mb-6">
-                      <h3 className="text-2xl font-bold text-center text-yellow-400 flex items-center justify-center gap-3">
+                      <h3 className="text-2xl font-bold text-center text-blue-300 flex items-center justify-center gap-3">
                         <span className="text-3xl">🎵</span>
                         هزات اللحن
                         <span className="text-3xl">🎵</span>
