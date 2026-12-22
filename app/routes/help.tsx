@@ -263,8 +263,8 @@ export default function Help() {
     <div className="min-h-screen flex flex-col font-sans">
       <Header />
 
-      <main className="flex-1 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-[#060d1f]/75 to-[#060d1f]/95 z-0" />
+      <main className="flex-1 relative overflow-hidden page-bg-setup bg-melodies">
+        <div className="bg-overlay" />
 
         <div className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-14">
           <header className="text-center mb-10 sm:mb-14">

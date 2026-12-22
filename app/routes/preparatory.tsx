@@ -887,7 +887,7 @@ export default function PreparatoryPage() {
               نهاية الهيدر
           ============================================================ */}
 
-          <div className="relative flex flex-1 overflow-hidden">
+          <div className="hymn-lyrics-shell relative flex flex-1 overflow-hidden">
             <div
               ref={lyricsScrollRef}
               className="hymn-scroll-area flex-1 overflow-y-auto bg-gray-950 p-2 md:p-6 relative scroll-smooth"

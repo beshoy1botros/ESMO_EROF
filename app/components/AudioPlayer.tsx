@@ -190,9 +190,38 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
       ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
       : 0;
 
+  /**
+   * ارتفاع المشغل بيتسجّل في متغير CSS على الصفحة، عشان شاشة الكلمات
+   * تحجز مساحته لما يظهر توست الخطأ وما يتغطاش آخر سطر.
+   */
+  const rootRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const apply = () => {
+      document.documentElement.style.setProperty(
+        "--hymn-player-height",
+        `${el.offsetHeight}px`,
+      );
+      document.documentElement.dataset.audioState = error ? "error" : "ready";
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--hymn-player-height");
+      delete document.documentElement.dataset.audioState;
+    };
+  }, [error, src]);
+
   if (!src) {
     return (
-      <section className="hymn-audio-player" aria-label="مشغل التسجيل الصوتي">
+      <section
+        ref={rootRef}
+        className="hymn-audio-player"
+        aria-label="مشغل التسجيل الصوتي"
+      >
         <p className="hymn-audio-player__unavailable">
           التسجيل الصوتي للحن ده غير متاح حاليًا
         </p>
@@ -201,7 +230,11 @@ export default function AudioPlayer({ src, title, subtitle }: AudioPlayerProps) 
   }
 
   return (
-    <section className="hymn-audio-player" aria-label="مشغل التسجيل الصوتي">
+    <section
+      ref={rootRef}
+      className="hymn-audio-player"
+      aria-label="مشغل التسجيل الصوتي"
+    >
       {error ? (
         <div className="hymn-audio-player__error" role="alert">
           <p className="hymn-audio-player__error-text">{error}</p>
