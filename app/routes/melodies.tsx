@@ -597,6 +597,11 @@ export default function MelodiesPage() {
                 </button>
               ))}
             </div>
+            {!stage && (
+              <div className="py-10 text-center text-gray-400">
+                اختر مرحلة من الأعلى للبدء
+              </div>
+            )}
             {!isStageLoading &&
               stage &&
               level &&
@@ -652,6 +657,15 @@ export default function MelodiesPage() {
                     <GearIcon className="w-5 h-5" />
                   </motion.div>
                 </button>
+
+                {/* تعتيم خلف لوحة الإعدادات: بيفصلها عن الكلمات وبيقفلها بالضغط */}
+                {showControlsPanel && (
+                  <div
+                    className="fixed inset-0 z-[110] bg-black/55"
+                    onClick={() => setShowControlsPanel(false)}
+                    aria-hidden="true"
+                  />
+                )}
 
                 {/* القائمة المنسدلة مع التجاوب الكامل رأسي/أفقي */}
                 <AnimatePresence>
@@ -758,7 +772,16 @@ export default function MelodiesPage() {
                             <span className="display-settings__value">{fontSize}px</span>
                           </div>
                           <div className="font-size-control">
-                            <span className="font-size-control__small">A-</span>
+                            <button
+                              type="button"
+                              className="font-size-control__step"
+                              onClick={() =>
+                                setFontSize((v) => Math.max(10, v - 1))
+                              }
+                              aria-label="تصغير الخط"
+                            >
+                              A-
+                            </button>
                             <input
                               type="range"
                               min="10"
@@ -767,7 +790,16 @@ export default function MelodiesPage() {
                               onChange={(event) => setFontSize(Number(event.target.value))}
                               aria-label="حجم خط كلمات اللحن"
                             />
-                            <span className="font-size-control__large">A+</span>
+                            <button
+                              type="button"
+                              className="font-size-control__step font-size-control__step--large"
+                              onClick={() =>
+                                setFontSize((v) => Math.min(maxFontSize, v + 1))
+                              }
+                              aria-label="تكبير الخط"
+                            >
+                              A+
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -1060,7 +1092,7 @@ export default function MelodiesPage() {
                 {hazzatImagesCount > 0 && (
                   <div className="mt-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <div className="bg-gradient-to-r from-purple-900/30 to-yellow-900/30 border border-purple-500/30 rounded-xl p-4 mb-6">
-                      <h3 className="text-2xl font-bold text-center text-yellow-400 flex items-center justify-center gap-3">
+                      <h3 className="text-2xl font-bold text-center text-blue-300 flex items-center justify-center gap-3">
                         <span className="text-3xl">🎵</span>
                         هزات اللحن
                         <span className="text-3xl">🎵</span>

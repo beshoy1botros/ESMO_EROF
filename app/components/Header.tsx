@@ -35,6 +35,24 @@ interface FloatingDot {
   animationDelay: string;
 }
 
+/** نسخة التطبيق المعروضة في ذيل القائمة — لازم تتطابق مع package.json */
+const APP_VERSION = "1.2.2";
+
+/** مشاركة التطبيق: share sheet على الموبايل، ونسخ اللينك على الديسكتوب */
+async function shareApp() {
+  const url = window.location.origin;
+  const data = { title: "Cmou ; Erof ;", text: "الألحان القبطية", url };
+  try {
+    if (navigator.share) {
+      await navigator.share(data);
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+  } catch {
+    /* المستخدم قفل الـ share sheet أو النسخ مش مسموح — مفيش حاجة تتعمل */
+  }
+}
+
 function isIOSDevice() {
   const nav = window.navigator as Navigator & {
     maxTouchPoints?: number;
@@ -138,6 +156,16 @@ export default function Header() {
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between py-3 sm:py-4">
+            {/* اللوجو */}
+            <Link to="/" tabIndex={-1}>
+              <img
+                src="/photos/favicon-96x96.png"
+                alt=""
+                width={50}
+                height={50}
+                loading="eager"
+              />
+            </Link>
             {/* زر القائمة */}
             <button
               ref={menuButtonRef}
@@ -188,16 +216,7 @@ export default function Header() {
               </h1>
             </div>
 
-            {/* اللوجو */}
-            <Link to="/" tabIndex={-1}>
-              <img
-                src="/photos/favicon-96x96.png"
-                alt=""
-                width={50}
-                height={50}
-                loading="eager"
-              />
-            </Link>
+            
           </div>
 
           {/* شريط التنقل — سطح المكتب */}
@@ -420,7 +439,7 @@ export default function Header() {
                     viewBox="0 0 16 16"
                     fill="currentColor"
                   >
-                    <path d="M10.3 8 6 3.7 4.6 5.1 8 8.5l-3.4 3.4L6 13.3z" />
+                    <path d="M5.7 8 10 3.7 11.4 5.1 8 8.5l3.4 3.4L10 13.3z" />
                   </svg>
                 )}
               </Link>
@@ -441,11 +460,31 @@ export default function Header() {
             Cmou ; Erof ;
           </p>
 
-          {/* نقاط متحركة */}
-          <div className="mt-4 flex justify-center items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-400/35 [animation:float-dot_1.5s_ease-in-out_infinite]" />
-            <span className="w-2.5 h-2.5 rounded-full bg-[linear-gradient(135deg,#60a5fa,#3b82f6)] shadow-[0_0_12px_rgba(96,165,250,0.7)] [animation:float-dot_1.9s_ease-in-out_infinite] [animation-delay:200ms]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-400/35 [animation:float-dot_2.3s_ease-in-out_infinite] [animation-delay:400ms]" />
+          {/* النسخة + مشاركة التطبيق */}
+          <div className="mt-4 flex items-center justify-center gap-3">
+            <span className="text-[0.7rem] tracking-[0.12em] font-mono text-slate-400/70">
+              الإصدار {APP_VERSION}
+            </span>
+            <button
+              type="button"
+              onClick={shareApp}
+              className="
+                flex items-center gap-2 px-4 py-2 rounded-xl
+                bg-blue-900/40 border border-blue-400/25 text-blue-200
+                text-xs font-bold transition-all duration-200 active:scale-95
+                hover:bg-blue-800/50 hover:border-blue-400/50
+              "
+              aria-label="مشاركة التطبيق"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="3" r="1.9" />
+                <circle cx="4" cy="8" r="1.9" />
+                <circle cx="12" cy="13" r="1.9" />
+                <line x1="5.7" y1="7.1" x2="10.3" y2="3.9" />
+                <line x1="5.7" y1="8.9" x2="10.3" y2="12.1" />
+              </svg>
+              مشاركة
+            </button>
           </div>
 
           {/* خط إضاءة سفلي */}

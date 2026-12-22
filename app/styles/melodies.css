@@ -17,7 +17,7 @@
 
   /* ✏️ ألوان نصوص الألحان — أبيض + بني وسط */
   --hymn-color-odd: #ffffff; /* أبيض — الأرباع الفردية     */
-  --hymn-color-even: #dd9a3c; /* بني وسط دافئ — الأرباع الزوجية */
+  --hymn-color-even: #cbd5e1; /* رمادي فاتح — الأرباع الزوجية */
 }
 
 /* أنماط بطاقة الفيديو */
@@ -361,7 +361,7 @@
 }
 .hymn-modal-heading__stage {
   margin: 0;
-  color: #d8ba78;
+  color: #94a3b8;
   font-size: 0.95rem;
   font-weight: 800;
 }
@@ -584,6 +584,32 @@
 }
 .font-size-control__large { font-size: 1.5rem; }
 .font-size-control__small { font-size: 1rem; color: #94a3b8; }
+.font-size-control__step {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font-family: Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.font-size-control__step:hover {
+  border-color: rgba(96, 165, 250, 0.7);
+  background: rgba(51, 65, 85, 0.95);
+}
+.font-size-control__step--large {
+  font-size: 1.15rem;
+}
 
 /* ====== إعدادات العرض: اللغات وحجم الخط في مجموعة واحدة ====== */
 .display-settings {
@@ -808,15 +834,26 @@
   }
 }
 
+@media (max-width: 380px) {
+  .lyrics-row {
+    gap: 0.25rem;
+    padding: 0.75rem 0;
+  }
+  .lyrics-col {
+    padding: 0.15rem;
+  }
+}
+
 /* ─── عمود الكلمات ───────────────────────────────────────────────────────── */
 .lyrics-col {
   font-size: var(--font-size);
   text-align: center;
   line-height: 1.4;
   padding: 0.5rem;
-  word-break: break-word;
-  -webkit-hyphens: auto;
-  hyphens: auto;
+  word-break: normal;
+  overflow-wrap: break-word;
+  -webkit-hyphens: none;
+  hyphens: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -956,9 +993,9 @@
   gap: 0.5rem;
 }
 .hymn-list-item__lang {
-  color: #60a5fa;
+  color: #94a3b8;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .hymn-list-item__audio {
   width: 1rem;
