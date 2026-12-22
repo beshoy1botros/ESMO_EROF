@@ -557,7 +557,7 @@ export default function PreparatoryPage() {
                     onClick={() => setViewMode("rites")}
                     className={`px-6 py-2 rounded-xl font-bold transition-all ${
                       viewMode === "rites"
-                        ? "bg-purple-600 text-white shadow-lg"
+                        ? "bg-blue-600 text-white shadow-lg"
                         : "text-gray-400 hover:text-white"
                     }`}
                   >
@@ -738,6 +738,15 @@ export default function PreparatoryPage() {
                 </button>
 
                 {/* القائمة المنسدلة مع التجاوب الكامل رأسي/أفقي */}
+                {/* تعتيم خلف لوحة الإعدادات: نفس اللي في صفحة الكلمات */}
+                {showControlsPanel && (
+                  <div
+                    className="fixed inset-0 z-[110] bg-black/55"
+                    onClick={() => setShowControlsPanel(false)}
+                    aria-hidden="true"
+                  />
+                )}
+
                 <AnimatePresence>
                   {showControlsPanel && (
                     <motion.div
@@ -844,7 +853,16 @@ export default function PreparatoryPage() {
                             </span>
                           </div>
                           <div className="font-size-control">
-                            <span className="font-size-control__small">A-</span>
+                            <button
+                              type="button"
+                              className="font-size-control__step"
+                              onClick={() =>
+                                setFontSize((v) => Math.max(10, v - 1))
+                              }
+                              aria-label="تصغير الخط"
+                            >
+                              A-
+                            </button>
                             <input
                               type="range"
                               min="10"
@@ -853,7 +871,16 @@ export default function PreparatoryPage() {
                               onChange={(event) => setFontSize(Number(event.target.value))}
                               aria-label="حجم خط كلمات اللحن"
                             />
-                            <span className="font-size-control__large">A+</span>
+                            <button
+                              type="button"
+                              className="font-size-control__step font-size-control__step--large"
+                              onClick={() =>
+                                setFontSize((v) => Math.min(maxFontSize, v + 1))
+                              }
+                              aria-label="تكبير الخط"
+                            >
+                              A+
+                            </button>
                           </div>
                         </div>
                       </div>
