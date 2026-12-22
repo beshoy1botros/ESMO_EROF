@@ -156,16 +156,6 @@ export default function Header() {
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between py-3 sm:py-4">
-            {/* اللوجو */}
-            <Link to="/" tabIndex={-1}>
-              <img
-                src="/photos/favicon-96x96.png"
-                alt=""
-                width={50}
-                height={50}
-                loading="eager"
-              />
-            </Link>
             {/* زر القائمة */}
             <button
               ref={menuButtonRef}
@@ -216,7 +206,16 @@ export default function Header() {
               </h1>
             </div>
 
-            
+            {/* اللوجو */}
+            <Link to="/" tabIndex={-1}>
+              <img
+                src="/photos/favicon-96x96.png"
+                alt=""
+                width={50}
+                height={50}
+                loading="eager"
+              />
+            </Link>
           </div>
 
           {/* شريط التنقل — سطح المكتب */}
