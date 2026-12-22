@@ -21,6 +21,7 @@ import {
 } from "../utils/sessionState";
 import { useBackHandler } from "../hooks/useBackHandler";
 import { toArabicDigits } from "../utils/arabicNumerals";
+import { loadFontSize, saveFontSize } from "../utils/displayPrefs";
 
 // ====== مفتاح استعادة اللحن المفتوح بعد التحديث ======
 const STORAGE_KEYS = {
@@ -156,6 +157,14 @@ export default function MelodiesPage() {
   // ====== خاصية التحكم في حجم الخط ======
   // يبدأ بحجم أصغر، ويمكن تصغيره حتى 10px (بدلاً من 14px سابقاً)
   const [fontSize, setFontSize] = useState(12);
+
+  // حجم الخط محفوظ في مفتاح مشترك مع التمهيدي
+  useEffect(() => {
+    setFontSize(loadFontSize());
+  }, []);
+  useEffect(() => {
+    saveFontSize(fontSize);
+  }, [fontSize]);
 
   const [isHazzatZoomed, setIsHazzatZoomed] = useState(false);
 
