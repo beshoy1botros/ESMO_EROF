@@ -68,6 +68,22 @@ function getStageCardSpan(index: number, total: number): string {
   return "col-span-2 md:col-span-1 lg:col-span-2";
 }
 
+/**
+ * كروت المراحل بترتيبها في الشبكة. نفس المصفوفة بتغذي شريط الاختيار المضغوط
+ * اللي بيظهر بعد ما المستخدم يختار، عشان الاسم مايتكررش في مكانين.
+ */
+const STAGE_CARDS: { key: StageKey; label: string }[] = [
+  { key: StageKey.Kindergarten, label: "حضانة" },
+  { key: StageKey.FirstSecond, label: "أولى و ثانية" },
+  { key: StageKey.ThirdFourth, label: "ثالثة و رابعة" },
+  { key: StageKey.FifthSixth, label: "خامسة و سادسة" },
+  { key: StageKey.Middle, label: "إعدادي" },
+  { key: StageKey.High, label: "ثانوي" },
+  { key: StageKey.University, label: "جامعة" },
+  { key: StageKey.Servants, label: "خدام وخادمات" },
+  { key: StageKey.WeddingOfCana, label: "عرس قانا الجليل" },
+];
+
 function getVideos(stageData: LevelVideos | null, levelLabel: string): Video[] {
   if (!stageData || !levelLabel) return [];
   const englishLevel = mapArabicToEnglishLevel(levelLabel);
@@ -141,6 +157,9 @@ export default function MelodiesPage() {
   const [fontSize, setFontSize] = useState(12);
 
   const [isHazzatZoomed, setIsHazzatZoomed] = useState(false);
+
+  // ====== شبكة المراحل وبيلز المستوى بيتطووا بعد الاختيار ======
+  const [pickerOpen, setPickerOpen] = useState(true);
 
   const [showControlsPanel, setShowControlsPanel] = useState(false);
   // ====== Ref للإغلاق الذكي عند النقر خارج القائمة ======
@@ -327,10 +346,14 @@ export default function MelodiesPage() {
   }, [showControlsPanel]);
 
   const levels = stage ? getLevelsForStage(stage as string) : [];
+  const stageLabel = stage
+    ? (STAGE_CARDS.find((card) => card.key === stage)?.label ?? "")
+    : "";
 
   // ====== Memoized handlers for performance ======
   const handleStageChange = useCallback((newStage: StageKey) => {
     setStage(newStage);
+    setPickerOpen(false);
     setLevel(newStage === StageKey.WeddingOfCana ? "الأول" : "");
     setFullscreenLyrics(null);
     pendingRestoreRef.current = null;
@@ -340,6 +363,7 @@ export default function MelodiesPage() {
 
   const handleLevelChange = useCallback((newLevel: string) => {
     setLevel(newLevel);
+    setPickerOpen(false);
     pendingRestoreRef.current = null;
   }, []);
 
@@ -455,53 +479,64 @@ export default function MelodiesPage() {
           </div>
 
           <div className="max-w-6xl mx-auto px-4">
-            {/* Stage Selection */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-10">
-              {[
-                { key: StageKey.Kindergarten, label: "حضانة" },
-                { key: StageKey.FirstSecond, label: "أولى و ثانية" },
-                { key: StageKey.ThirdFourth, label: "ثالثة و رابعة" },
-                { key: StageKey.FifthSixth, label: "خامسة و سادسة" },
-                { key: StageKey.Middle, label: "إعدادي" },
-                { key: StageKey.High, label: "ثانوي" },
-                { key: StageKey.University, label: "جامعة" },
-                { key: StageKey.Servants, label: "خدام وخادمات" },
-                { key: StageKey.WeddingOfCana, label: "عرس قانا الجليل" },
-              ].map((item, index, allStages) => (
+            {/* شريط مضغوط: المرحلة والمستوى اللي اتختاروا، وزرار يرجع الشبكة */}
+            {!pickerOpen && stage && (
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-6 animate-in fade-in duration-200">
+                <span className="px-6 py-2.5 rounded-full border-2 border-blue-400 bg-blue-600 font-bold shadow-lg">
+                  {stageLabel}
+                  {level ? ` · ${level}` : ""}
+                </span>
                 <button
-                  key={item.key}
-                  onClick={() => handleStageChange(item.key)}
-                  className={`p-4 rounded-xl border-2 transition-all font-bold ${getStageCardSpan(
-                    index,
-                    allStages.length
-                  )} ${
-                    stage === item.key
-                      ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
-                      : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
-                  }`}
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="px-4 py-2 rounded-full border-2 border-slate-600/70 bg-slate-800 font-bold text-sm hover:border-slate-400 transition-colors"
                 >
-                  {item.label}
+                  تغيير
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
 
-            {/* اختيار المستوى - مخفي لعرس قانا الجليل */}
-            {stage && stage !== StageKey.WeddingOfCana && (
-              <div className="flex flex-wrap gap-4 mb-10 justify-center animate-in fade-in zoom-in duration-300">
-                {levels.map((lvl) => (
+            {/* Stage Selection */}
+            {(pickerOpen || !stage) && (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-10">
+                {STAGE_CARDS.map((item, index, allStages) => (
                   <button
-                    key={lvl}
-                    onClick={() => handleLevelChange(lvl)}
-                    className={`px-10 py-3 rounded-full border-2 font-bold transition-all ${
-                      level === lvl
-                        ? "bg-blue-600 border-blue-400 shadow-lg"
-                        : "bg-slate-800 border-slate-600/70 hover:border-slate-400"
+                    key={item.key}
+                    onClick={() => handleStageChange(item.key)}
+                    className={`p-4 rounded-xl border-2 transition-all font-bold ${getStageCardSpan(
+                      index,
+                      allStages.length
+                    )} ${
+                      stage === item.key
+                        ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
+                        : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
                     }`}
                   >
-                    {lvl}
+                    {item.label}
                   </button>
                 ))}
               </div>
+            )}
+
+            {/* اختيار المستوى - مخفي لعرس قانا الجليل */}
+            {stage &&
+              stage !== StageKey.WeddingOfCana &&
+              (pickerOpen || !level) && (
+                <div className="flex flex-wrap gap-4 mb-10 justify-center animate-in fade-in zoom-in duration-300">
+                  {levels.map((lvl) => (
+                    <button
+                      key={lvl}
+                      onClick={() => handleLevelChange(lvl)}
+                      className={`px-10 py-3 rounded-full border-2 font-bold transition-all ${
+                        level === lvl
+                          ? "bg-blue-600 border-blue-400 shadow-lg"
+                          : "bg-slate-800 border-slate-600/70 hover:border-slate-400"
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
             )}
 
             {/* Hymns List */}
@@ -967,7 +1002,7 @@ export default function MelodiesPage() {
                             }`}
                             style={
                               {
-                                "--font-size": `${fontSize + 3}px`,
+                                "--font-size": `${fontSize}px`,
                               } as React.CSSProperties & {
                                 "--font-size": string;
                               }
