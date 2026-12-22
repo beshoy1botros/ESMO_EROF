@@ -20,6 +20,7 @@ import {
 } from "../utils/sessionState";
 import { useBackHandler } from "../hooks/useBackHandler";
 import { toArabicDigits } from "../utils/arabicNumerals";
+import { loadFontSize, saveFontSize } from "../utils/displayPrefs";
 
 // ====== مفتاح استعادة اللحن المفتوح بعد التحديث ======
 const STORAGE_KEYS = {
@@ -281,7 +282,18 @@ export default function PreparatoryPage() {
   const [showArabic, setShowArabic] = useState(true);
   const [showCoptic, setShowCoptic] = useState(true);
   const [fontSize, setFontSize] = useState(12);
+
+  // حجم الخط محفوظ في مفتاح مشترك مع المكتبة
+  useEffect(() => {
+    setFontSize(loadFontSize());
+  }, []);
+  useEffect(() => {
+    saveFontSize(fontSize);
+  }, [fontSize]);
   const [isHazzatZoomed, setIsHazzatZoomed] = useState(false);
+  // ====== شبكة المراحل بتتطوى بعد الاختيار ======
+  const [pickerOpen, setPickerOpen] = useState(true);
+
   const [showControlsPanel, setShowControlsPanel] = useState(false);
 
   const [expandedIndices, setExpandedIndices] = useState<
@@ -428,6 +440,7 @@ export default function PreparatoryPage() {
   // ====== Memoized handlers for performance ======
   const handleStageSelect = useCallback((stageKey: string) => {
     setSelectedStage(stageKey);
+    setPickerOpen(false);
     setViewMode("videos");
     pendingRestoreRef.current = null;
     clearSessionState(STORAGE_KEYS.hymn);
@@ -483,6 +496,10 @@ export default function PreparatoryPage() {
   );
 
   const disabledColumns = useMemo(() => 3 - visibleColumns, [visibleColumns]);
+  const selectedStageLabel = selectedStage
+    ? (STAGES.find((stage) => stage.key === selectedStage)?.label ?? "")
+    : "";
+
   const maxFontSize = 20 + disabledColumns * 2;
 
   useEffect(() => {
@@ -515,29 +532,45 @@ export default function PreparatoryPage() {
               المنهج التمهيدي
             </h1>
             <p className="text-gray-400">
-              {selectedStage
-                ? `مرحلة: ${STAGES.find((s) => s.key === selectedStage)?.label}`
-                : "اختر مرحلتك لعرض المحتوى"}
+              اختر المرحلة لعرض المنهج الدراسي
             </p>
           </div>
 
           <div className="max-w-6xl mx-auto px-4">
-            {/* Stage Tabs */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-              {STAGES.map((stage) => (
+            {/* شريط مضغوط: المرحلة اللي اتختارت، وزرار يرجع الشبكة */}
+            {!pickerOpen && selectedStage && (
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-6 animate-in fade-in duration-200">
+                <span className="px-6 py-2.5 rounded-full border-2 border-blue-400 bg-blue-600 font-bold shadow-lg">
+                  {selectedStageLabel}
+                </span>
                 <button
-                  key={stage.key}
-                  onClick={() => handleStageSelect(stage.key)}
-                  className={`px-5 py-3 rounded-xl font-bold text-sm md:text-base transition-all border-2 ${
-                    selectedStage === stage.key
-                      ? "bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/20"
-                      : "bg-gray-900 border-gray-700 hover:border-blue-500/50 hover:bg-gray-800 text-gray-300"
-                  }`}
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="px-4 py-2 rounded-full border-2 border-slate-600/70 bg-slate-800 font-bold text-sm hover:border-slate-400 transition-colors"
                 >
-                  {stage.label}
+                  تغيير
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
+
+            {/* Stage Tabs */}
+            {(pickerOpen || !selectedStage) && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-10">
+                {STAGES.map((stage) => (
+                  <button
+                    key={stage.key}
+                    onClick={() => handleStageSelect(stage.key)}
+                    className={`p-4 rounded-xl border-2 transition-all font-bold ${
+                      selectedStage === stage.key
+                        ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
+                        : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
+                    }`}
+                  >
+                    {stage.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* View Mode Toggle */}
             {showRiteToggle && (
@@ -569,11 +602,8 @@ export default function PreparatoryPage() {
 
             {/* Content Area */}
             {!selectedStage ? (
-              <div className="flex flex-col items-center justify-center py-24 text-center">
-                <div className="text-7xl mb-6 opacity-30">🎵</div>
-                <p className="text-gray-500 text-xl">
-                  اختر مرحلة من الأعلى للبدء
-                </p>
+              <div className="py-10 text-center text-gray-400">
+                اختر مرحلة من الأعلى للبدء
               </div>
             ) : viewMode === "videos" ? (
               <div className="hymn-list">
@@ -886,7 +916,7 @@ export default function PreparatoryPage() {
                       </div>
 
                       {hazzatImagesCount > 0 && (
-                        <div className="rounded-xl border border-purple-500/20 bg-purple-500/10 px-4 py-2.5 text-xs font-bold text-purple-200 text-center leading-relaxed">
+                        <div className="rounded-xl border border-slate-600/40 bg-slate-800/50 px-4 py-2.5 text-xs font-bold text-slate-300 text-center leading-relaxed">
                           الهزات تظهر تلقائياً أسفل الكلمات عند توفرها
                         </div>
                       )}
@@ -900,7 +930,7 @@ export default function PreparatoryPage() {
 
             <div className="hymn-modal-heading">
               <p className="hymn-modal-heading__stage">
-                {selectedStage || "التمهيدي"}
+                {selectedStageLabel || "التمهيدي"}
               </p>
               <h2>{fullscreenLyrics.title}</h2>
             </div>
