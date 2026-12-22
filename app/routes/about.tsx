@@ -56,6 +56,15 @@ const AVAILABLE_STAGES = [
   },
 ];
 
+/**
+ * المرحلة الأخيرة (عرس قانا الجليل) بتاخد عرض الصف كامل،
+ * نفس معاملة صفحة الألحان بالظبط.
+ */
+function getStageCardSpan(index: number, total: number): string {
+  if (index !== total - 1) return "";
+  return "col-span-2 md:col-span-1 lg:col-span-2";
+}
+
 // --- دالة للحصول على المحتوى ---
 function getContent(stage: string, level: string): RiteItem[] {
   const englishLevel = mapArabicToEnglishLevel(level);
@@ -124,14 +133,17 @@ export default function About() {
           <div className="max-w-6xl mx-auto px-4 pb-10">
             {/* اختيار المرحلة */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-10">
-              {AVAILABLE_STAGES.map((stageItem) => (
+              {AVAILABLE_STAGES.map((stageItem, stageIndex) => (
                 <button
                   key={stageItem.key}
                   onClick={() => handleStageChange(stageItem.key)}
-                  className={`p-4 rounded-xl border-2 transition-all font-bold ${
+                  className={`p-4 rounded-xl border-2 transition-all font-bold ${getStageCardSpan(
+                    stageIndex,
+                    AVAILABLE_STAGES.length
+                  )} ${
                     stage === stageItem.key
                       ? "bg-blue-600 border-blue-400 shadow-lg scale-95"
-                      : "bg-gray-900 border-gray-800 hover:border-gray-600"
+                      : "bg-slate-800 border-slate-600/70 shadow-md shadow-black/30 hover:border-slate-400"
                   }`}
                 >
                   {stageItem.label}
@@ -148,8 +160,8 @@ export default function About() {
                     onClick={() => handleLevelChange(lvl)}
                     className={`px-10 py-3 rounded-full border-2 font-bold transition-all ${
                       level === lvl
-                        ? "bg-green-600 border-green-400"
-                        : "bg-gray-800 border-gray-700"
+                        ? "bg-blue-600 border-blue-400 shadow-lg"
+                        : "bg-slate-800 border-slate-600/70 hover:border-slate-400"
                     }`}
                   >
                     {lvl}

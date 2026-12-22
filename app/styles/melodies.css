@@ -625,17 +625,20 @@
 }
 .display-settings__languages {
   display: flex;
+  flex-wrap: nowrap;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.3rem;
 }
 .display-settings__languages .language-switcher__button {
-  flex: 0 0 auto;
+  /* البيلز التلاتة لازم تدخل في العرض على 320 بكسل: بتصغر مع الشاشة
+     بدل ما تخرج برة الشاشة وتتقص */
+  flex: 1 1 auto;
   min-width: 0;
   justify-content: center;
-  gap: 0.3rem;
-  padding: 0.5rem 0.6rem;
+  gap: 0.25rem;
+  padding: 0.5rem clamp(0.2rem, 1.2vw, 0.6rem);
   border-radius: 0.85rem;
-  font-size: 0.72rem;
+  font-size: clamp(0.56rem, 2.6vw, 0.72rem);
   white-space: nowrap;
 }
 .display-settings__languages .language-switcher__button.is-off {
@@ -988,4 +991,17 @@
   .hymn-list-item__title {
     font-size: 1.15rem;
   }
+}
+
+/* ============================================
+   مساحة توست الخطأ
+   لما المشغل يعرض رسالة خطأ، منطقة الكلمات بتحجز ارتفاعه
+   عشان الرسالة ما تتغطاش آخر سطر من الكلمات.
+============================================ */
+html[data-audio-state="error"] .hymn-lyrics-shell {
+  padding-bottom: var(--hymn-player-height, 7rem);
+}
+
+html[data-audio-state="error"] .hymn-lyrics-shell .hymn-scroll-area {
+  padding-bottom: 1rem !important;
 }
